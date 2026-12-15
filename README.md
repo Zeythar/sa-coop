@@ -1,3 +1,14 @@
+> **This is Zeythar's Hard Mode edition of SA:COOP**, a fork of [Karimov-Akbar/sa-coop](https://github.com/Karimov-Akbar/sa-coop)
+> (MIT license, all credit for the mod itself to its author). It adds host options for a harder co-op game: hard mode
+> (damage, lives, tougher and extra enemies, the downed state and revives, stray bullets, a shared wanted level), the
+> driver's User Track Player streamed to passengers, a co-op weapon balance and player classes
+> ([docs/weapon-balance-draft.md](docs/weapon-balance-draft.md)).
+>
+> **Install:** first the original mod's [release 0.3.5](https://github.com/Karimov-Akbar/sa-coop/releases/tag/v0.3.5)
+> as its instructions say, then extract `SA-COOP-update.zip` from [our latest release](https://github.com/Zeythar/sa-coop/releases/latest)
+> into the game folder. **Update:** close the game and run `update-coop.bat` in the game folder. Everyone who plays
+> together needs the same version.
+
 <p align="center">
   <img src="docs/images/logo.png" alt="SA:COOP" width="440">
 </p>

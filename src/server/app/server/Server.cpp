@@ -343,10 +343,12 @@ void Server::HandleHello(Player& p, Reader& r) {
     // the version comes first in every hello: an older client's shorter one was told "damaged data" instead
     bool read = h.Read(r);
     if (h.protocol != 0 && h.protocol != kProtocolVersion)
-        return reject(Format("у вас другая версия мода (у сервера %u, у вас %u). Версия должна быть одинаковой у обоих",
+        return reject(Format("у вас другая версия мода (у сервера %u, у вас %u). Версия должна быть одинаковой у обоих. "
+                             "У кого старее, запустите update-coop.bat в папке игры",
                              kProtocolVersion, h.protocol),
                       Format("your version of the mod differs (the server has %u, you have %u). Both players need the "
-                             "same version", kProtocolVersion, h.protocol));
+                             "same version: whoever has the older one, run update-coop.bat in the game folder",
+                             kProtocolVersion, h.protocol));
     if (!read) return reject("клиент прислал повреждённые данные", "the client sent damaged data");
     std::string name = SanitizeNickname(h.name);
     if (name.size() < 2)
