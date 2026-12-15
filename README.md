@@ -93,8 +93,16 @@ and the class shows over each player's name.
 
 A class's weapons always count at hitman skill, with two in hand where the game allows it. Every other gun counts at
 gangster at most, and a player with no class picked has every gun at gangster at most. Your real skills still grow and
-are saved as usual: with classes off, you have them back. Each class's own ability for the team (such as the
-Triggerman marking targets) is planned; see [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md).
+are saved as usual: with classes off, you have them back.
+
+What each class brings besides its guns:
+
+- **Enforcer:** takes 25% less damage, 50% less while holding a revive on a teammate, and hits 50% harder in melee.
+- **Street Doc:** revives teammates twice as fast, and they get up at full health instead of half.
+- **Triggerman** (planned): marks the enemy under his crosshair with a key; the others do 25% more damage to it.
+- **Wheelman** (planned): the car he drives takes 40% less damage.
+
+See [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md) for the plan.
 
 ## What the mod does
 

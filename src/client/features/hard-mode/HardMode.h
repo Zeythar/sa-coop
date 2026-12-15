@@ -23,6 +23,8 @@ void SharpenCopy(uint16_t netId, game::CPed* copy);
 float FriendlyShare(game::CPed* victim, int weapon);
 // our player lies downed in a story mission, waiting for a teammate's revive (Missions.cpp)
 bool LocalDowned();
+// our player holds the revive key beside a downed teammate (Missions.cpp)
+bool LocalReviving();
 // the mod itself gave our player health or armour (a revive, a world reload): the no-healing guard takes it as it is
 void HealthSet();
 }  // namespace hard

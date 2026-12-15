@@ -28,11 +28,17 @@ constexpr uint64_t kQuietMs = 3000;                   // the classes told on joi
 
 uint64_t g_joinedMs = 0;
 
+constexpr float kEnforcerTaken = 0.75f;          // 25 % less damage
+constexpr float kEnforcerTakenReviving = 0.5f;   // 50 % less while reviving a teammate
+constexpr float kEnforcerMelee = 1.5f;           // blows 50 % harder
+constexpr float kDocReviveRate = 2.0f;           // revives twice as fast
+
 void OnClass(uint8_t id, uint8_t cls, uint8_t was) {
     LOGI("Classes: player %d is now %d (was %d)", id, cls, was);
     if (!Net().Classes() || cls == was || NowMs() - g_joinedMs < kQuietMs) return;
     if (id == Net().MyId())
-        ui::TheChat().AddSystem(Format(TR("Ваш класс: %s. %s", "Your class: %s. %s"), classes::Name(cls), classes::Weapons(cls)));
+        ui::TheChat().AddSystem(Format(TR("Ваш класс: %s. %s %s", "Your class: %s. %s %s"), classes::Name(cls), classes::Weapons(cls),
+                                       classes::Perk(cls)));
     else
         ui::TheChat().AddSystem(Format(TR("%s теперь %s.", "%s is now %s."), Net().PeerName(id).c_str(), classes::Name(cls)));
 }
@@ -81,6 +87,18 @@ const char* Weapons(uint8_t cls) {
     }
 }
 
+const char* Perk(uint8_t cls) {
+    switch (cls) {
+        case CLASS_ENFORCER:
+            return TR("На 25% меньше урона (на 50%, пока поднимает напарника), рукопашная на 50% сильнее.",
+                      "Takes 25% less damage (50% less while reviving), hits 50% harder in melee.");
+        case CLASS_DOC: return TR("Поднимает напарников вдвое быстрее и с полным здоровьем.", "Revives twice as fast, teammates get up at full health.");
+        case CLASS_TRIGGERMAN: return TR("Умение отмечать цели - скоро.", "Target marking: coming later.");
+        case CLASS_WHEELMAN: return TR("Крепкая машина за рулём - скоро.", "A tougher car to drive: coming later.");
+        default: return "";
+    }
+}
+
 uint32_t Colour(uint8_t cls) {
     switch (cls) {
         case CLASS_ENFORCER: return 0xFFE0904A;
@@ -109,6 +127,23 @@ int SkillFor(CPed* ped, int type, int skill) {
     else return skill;  // not a player
     uint8_t cls = Net().ClassOf(id);
     return ClassWeapon(cls, type) ? 2 : std::min(skill, 1);
+}
+
+uint8_t Mine() { return Net().Classes() ? Net().ClassOf(Net().MyId()) : (uint8_t)CLASS_NONE; }
+
+float DamageTakenFactor(bool reviving) {
+    if (Mine() != CLASS_ENFORCER) return 1.0f;
+    return reviving ? kEnforcerTakenReviving : kEnforcerTaken;
+}
+
+float MeleeFactor() { return Mine() == CLASS_ENFORCER ? kEnforcerMelee : 1.0f; }
+
+float ReviveRate(uint8_t reviver) {
+    return Net().Classes() && reviver != 0xFF && Net().ClassOf(reviver) == CLASS_DOC ? kDocReviveRate : 1.0f;
+}
+
+float ReviveHealth(uint8_t reviver, float usual) {
+    return Net().Classes() && reviver != 0xFF && Net().ClassOf(reviver) == CLASS_DOC ? 1.0f : usual;
 }
 
 bool CanSwitch() {

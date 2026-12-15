@@ -32,6 +32,7 @@
 #include "entities/ped/Peds.h"
 #include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
+#include "features/classes/Classes.h"
 #include "features/hard-mode/HardMode.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/game/Game.h"
@@ -215,16 +216,20 @@ GenerateDamageFn g_origGenerateDamage = nullptr;
 // own player only, as it alone applies them: NPCs' bullets and blows, blasts, cars, and what the other game tells of
 // (HandleDamage: the other player's friendly fire, its NPCs' blows). A fire burning on the player is the exception
 // (CTaskSimplePlayerOnFire takes its health without this event).
+// The Enforcer class takes less (classes::DamageTakenFactor), less still while reviving a teammate.
 int Taken(CPed* victim, int damage) {
-    int pct = Net().DamageTaken();
-    if (pct == 100 || damage <= 0 || victim != (CPed*)FindPlayerPed(0)) return damage;
-    return std::max(1, (int)std::lround(damage * pct / 100.0));
+    double share = Net().DamageTaken() / 100.0 * classes::DamageTakenFactor(hard::LocalReviving());
+    if (share == 1.0 || damage <= 0 || victim != (CPed*)FindPlayerPed(0)) return damage;
+    return std::max(1, (int)std::lround(damage * share));
 }
 
 // CWeapon::GenerateDamageEvent(victim, creator, weapon, damage, bodyPart, direction): every ped damage
 // (bullets, melee, explosions, fire, vehicle hits) goes through it. It tells whether the hit counts (blood, a fight
 // hit): one decided in the other game still does here.
 bool __cdecl HookGenerateDamageEvent(CPed* victim, CEntity* creator, int weapon, int damage, int piece, int dir) {
+    // our player's blow (the Enforcer's hit harder: classes::MeleeFactor), wherever it lands, as the shooter decides
+    if (weapon <= WEAPON_LAST_MELEE && damage > 0 && victim != (CPed*)FindPlayerPed(0) && IsLocalPlayerEntity(creator))
+        if (float f = classes::MeleeFactor(); f != 1.0f) damage = (int)std::lround(damage * f);
     if (Net().Online() && victim && core::IsPlayerReady()) {
         // a copy dies of the hit that killed it in its owner's game: the game picks its fall (Peds::ApplyMirror)
         if (NetPed* dn = Peds::Instance().Find(victim); dn && dn->dying)

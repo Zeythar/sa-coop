@@ -37,6 +37,7 @@
 #include "entities/skin/StoryVoice.h"
 #include "entities/vehicle/Vehicles.h"
 #include "features/anims/Emotes.h"
+#include "features/classes/Classes.h"
 #include "features/hard-mode/HardMode.h"
 #include "features/story/contest/Contest.h"
 #include "features/story/courier/Courier.h"
@@ -1830,8 +1831,9 @@ void LeaveSit(CPlayerPed* me, bool gettingUp) {
     if (g_downed.weapon) Cmd(0x01B9).I(GetPedRef(me)).I(g_downed.weapon).Run();
 }
 
-void ReviveHere(CPlayerPed* me) {
-    float health = PlayerInfos()[0].maxHealth * hard::kReviveHealth;
+// share: of the player's full health (a Street Doc's revive gives it all, classes::ReviveHealth)
+void ReviveHere(CPlayerPed* me, float share = hard::kReviveHealth) {
+    float health = PlayerInfos()[0].maxHealth * share;
     if (g_downed.sitting) {
         LeaveSit(me, true);
         me->Health() = std::max(1.0f, health);
@@ -1983,7 +1985,7 @@ void DownUpdate() {
     bool held = rp && Standing(*rp) && now - g_downed.reviverMs < 400 &&
                 (rp->ped->GetPosition() - me->GetPosition()).Length() < kReviveRange + 1.5f;
     if (held) {
-        g_downed.progressMs += dt;  // the time stands while a teammate works on him
+        g_downed.progressMs += dt * classes::ReviveRate(g_downed.reviver);  // the time stands while a teammate works on him
     } else {
         if (g_downed.reviver != 0xFF) {
             g_downed.reviver = 0xFF;
@@ -1994,11 +1996,13 @@ void DownUpdate() {
     }
     if (g_downed.progressMs >= kReviveMs) {
         uint8_t by = g_downed.reviver;
-        ReviveHere(me);
+        bool full = classes::ReviveHealth(by, hard::kReviveHealth) >= 1.0f;
+        ReviveHere(me, classes::ReviveHealth(by, hard::kReviveHealth));
         g_downed.on = false;
         SendDown();  // with the reviver: the others tell who did it
         g_downed = {};
-        ui::TheChat().AddSystem(Format(TR("%s поднял вас.", "%s revived you."), Net().PeerName(by).c_str()));
+        ui::TheChat().AddSystem(full ? Format(TR("%s поднял вас: здоровье полное.", "%s revived you at full health."), Net().PeerName(by).c_str())
+                                     : Format(TR("%s поднял вас.", "%s revived you."), Net().PeerName(by).c_str()));
         LOGI("Downed: revived by player %d", by);
         return;
     }
@@ -7068,6 +7072,7 @@ bool HostMissionRecent(uint64_t graceMs) { return g_partnerMission || NowMs() - 
 
 namespace hard {
 bool LocalDowned() { return g_downed.on || CanGoDown(FindPlayerPed(0)); }  // the frame of the fall too
+bool LocalReviving() { return g_reviveHeld && g_reviveNear != 0xFF; }
 }  // namespace hard
 std::string HostMissionName() { return g_partnerMission ? g_hostMission : std::string(); }
 bool SceneWatched() { return g_watching; }

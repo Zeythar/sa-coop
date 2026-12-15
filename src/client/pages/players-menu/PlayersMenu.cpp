@@ -174,7 +174,7 @@ void RenderPlayersMenu() {
     float nameW = std::max(g.TextWidth(FONT_NORMAL, label(net.MyId(), Cfg().nickname) + TR(" (вы)", " (you)")), g.TextWidth(FONT_MENU_SMALL, TR("Ник", "Nickname")));
     for (auto& [id, p] : net.Peers()) nameW = std::max(nameW, g.TextWidth(FONT_NORMAL, label(id, p.name)));
     float need = 14 * s + nameW + roleW + moneyW + pingW + actW + 4 * colGap + (classes ? classW + colGap : 0.0f);
-    float pickH = classes ? 12 * s + sh + 8 * s + rowH + 6 * s + sh : 0.0f;  // our class: a title, the picker, its weapons
+    float pickH = classes ? 12 * s + sh + 8 * s + rowH + 6 * s + 2 * sh + 4 * s : 0.0f;  // our class: a title, the picker, its weapons and perk
     float W = std::min(std::max(820 * s, need + 2 * pad), g.Width() - 32 * s), cw = W - 2 * pad;
     std::vector<weapon_gift::Owned> guns = g_giveTo != 0xFF && g_giveGun ? weapon_gift::Ours() : std::vector<weapon_gift::Owned>{};
     float giftH = g_giveTo == 0xFF ? 0.0f : 12 * s + sh + 8 * s + rowH + (guns.empty() ? 0.0f : 8 * s + rowH);
@@ -252,6 +252,8 @@ void RenderPlayersMenu() {
             Note(TR("Класс можно сменить только вне сюжетной миссии.", "You can switch class only outside a story mission."), true);
         cy += rowH + 6 * s;
         g.Text(FONT_SMALL, cx, cy, classes::Weapons(g_pick), classes::Colour(g_pick), TEXT_SHADOW);
+        cy += sh + 4 * s;
+        g.Text(FONT_SMALL, cx, cy, classes::Perk(g_pick), kSaMuted, TEXT_SHADOW);
         cy += sh + gap;
     }
 

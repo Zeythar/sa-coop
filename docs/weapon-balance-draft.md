@@ -119,6 +119,7 @@ Each player picks a crew role: better with some weapons, and one way to help the
 1. Player-only weapon values (the weapon balance above): needed with or without classes. **Built.**
 2. Class choice (F2 window, saved per player on the host, shown on name tags) and weapon specialisation (the skill
    levels). **Built.** A player with no class picked has every gun at gangster at most.
-3. Enforcer damage reduction, Street Doc revive bonuses.
+3. Enforcer damage reduction, Street Doc revive bonuses. **Built** (Enforcer: 25% less damage, 50% less while
+   holding a revive, melee 50% harder; Street Doc: revives twice as fast, the revived get up at full health).
 4. Wheelman's tougher car.
 5. Street Doc's heal, Triggerman's radar spotting.
