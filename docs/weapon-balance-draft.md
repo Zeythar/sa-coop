@@ -107,7 +107,9 @@ Each player picks a crew role: better with some weapons, and one way to help the
 - **Headshots on hard mode's tough enemies** (decided 15.12.2026): a heavy gun (Desert Eagle, shotguns, AK-47, M4) does
   3× damage instead of the game's instant kill; light guns (pistols, SMGs) 2× as before; the sniper and country rifles
   still kill. Enemies who are not tough keep the game's headshots.
-- **Triggerman's spotting** (decided 15.12.2026): the enemy he aims at gets a yellow radar blip and the marker over its
+- **Triggerman's spotting** (decided 15.12.2026): while aiming, he presses the mark key (decided 16.12.2026: a deliberate
+  call, not automatic on aim; changeable in the F9 window's keys, default middle mouse button, a free gamepad button to
+  pick when building it), and the enemy under his crosshair or locked on gets a yellow radar blip and the marker over its
   head in every player's game for 10 s. One mark per Triggerman: a new one moves it. A mission's own blip on the same
   person stays. While marked, it takes **+25% damage from the other players** (not from the Triggerman himself). Never
   a player or a friend.
