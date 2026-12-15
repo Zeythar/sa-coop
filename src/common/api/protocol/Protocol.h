@@ -305,6 +305,8 @@ enum MsgId : uint8_t {
                               // 48 kHz from the stream's start), the rest one Opus packet (20 ms, stereo)
     G_MUSIC_SYNC = 195,       // state channel, the same driver every 250 ms while it streams: u8 stream, u16 vehicle,
                               // u8 on (0: the stream ended), i32 the sample of the stream its player hears now
+    G_CLASS_MARK = 196,       // reliable, a Triggerman's game -> all: u16 the ped's net id it marked (0: none now)
+    G_CLASS_HEAL = 197,       // reliable, a Street Doc's game -> all: u8 the teammate it heals, u8 health points
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,
 };

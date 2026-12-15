@@ -230,6 +230,9 @@ bool __cdecl HookGenerateDamageEvent(CPed* victim, CEntity* creator, int weapon,
     // our player's blow (the Enforcer's hit harder: classes::MeleeFactor), wherever it lands, as the shooter decides
     if (weapon <= WEAPON_LAST_MELEE && damage > 0 && victim != (CPed*)FindPlayerPed(0) && IsLocalPlayerEntity(creator))
         if (float f = classes::MeleeFactor(); f != 1.0f) damage = (int)std::lround(damage * f);
+    // our player's hit on a ped another player's Triggerman marked
+    if (damage > 0 && victim != (CPed*)FindPlayerPed(0) && IsLocalPlayerEntity(creator))
+        if (float f = classes::MarkedFactor(victim); f != 1.0f) damage = (int)std::lround(damage * f);
     if (Net().Online() && victim && core::IsPlayerReady()) {
         // a copy dies of the hit that killed it in its owner's game: the game picks its fall (Peds::ApplyMirror)
         if (NetPed* dn = Peds::Instance().Find(victim); dn && dn->dying)

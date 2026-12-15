@@ -98,9 +98,16 @@ are saved as usual: with classes off, you have them back.
 What each class brings besides its guns:
 
 - **Enforcer:** takes 25% less damage, 50% less while holding a revive on a teammate, and hits 50% harder in melee.
-- **Street Doc:** revives teammates twice as fast, and they get up at full health instead of half.
-- **Triggerman** (planned): marks the enemy under his crosshair with a key; the others do 25% more damage to it.
-- **Wheelman** (planned): the car he drives takes 40% less damage.
+- **Street Doc:** revives teammates twice as fast, and they get up at full health instead of half. The class ability
+  key gives the nearest standing teammate (within 4 m) 50 health, once a minute; this is the one way to heal in hard
+  mode's no-healing rule.
+- **Triggerman:** aiming at an enemy, the class ability key marks it for 10 seconds: a yellow blip on everyone's radar
+  and a yellow arrow over its head. Every other player does 25% more damage to it; his own shots don't get the bonus.
+  One mark per Triggerman: a new mark replaces his old one.
+- **Wheelman:** the car he drives takes 40% less damage, from crashes, bullets, blasts and fire.
+
+The class ability key is the middle mouse button by default (changeable under F9 → Keys, saved as `class_ability` in
+`coop.ini`), and the right stick click on a gamepad.
 
 See [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md) for the plan.
 
@@ -378,6 +385,7 @@ sees "The server does not answer", even on a home network. If an antivirus remov
 | Y / N | yes or no to a question in the middle of the screen (/tp, an invitation, a challenge). In a mission marker the host starts the mission at once with Y, at a mission's objective Y stops the wait for the partners |
 | D-pad right / left | on a gamepad: the same as Y and N |
 | Right mouse button | in a vehicle with a gun: lean out and aim, fire with the left button |
+| Middle mouse button | the class ability: the Triggerman marks the enemy he aims at, the Street Doc heals a teammate beside him. Right stick click on a gamepad |
 | F2 | the players: money, giving money and weapons, with classes on everyone's class and the choice of yours, and with more than two players their numbers and /tp and /tphere by a click |
 | U | animations: emotions, poses, actions, dances, animations for two and your own |
 | F4 | skins: the game's ordinary people and your own |

@@ -490,6 +490,8 @@ void WriteDefaultConfig(const std::wstring& path) {
         "chat = 84\r\n"
         "enter_as_passenger = 71\r\n"
         "player_list = 113\r\n"
+        "; Умение класса (4 = средняя кнопка мыши). / The class ability (4 = the middle mouse button).\r\n"
+        "class_ability = 4\r\n"
         "\r\n"
         "[debug]\r\n"
         "; Отладочная информация на экране и подробный лог. Включайте, если вас попросили прислать лог.\r\n"

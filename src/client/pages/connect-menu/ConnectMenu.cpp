@@ -101,13 +101,18 @@ uint16_t PortValue() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().passengerKey, &Cfg().playerListKey, &Cfg().voiceKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().passengerKey, &Cfg().playerListKey, &Cfg().voiceKey, &Cfg().abilityKey};
     return keys;
 }
-constexpr int kBoundKeys = 4;
+constexpr int kBoundKeys = 5;
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
+    switch (vk) {  // the mouse's own buttons (the class ability's)
+        case VK_MBUTTON: return TR("средняя кнопка мыши", "middle mouse button");
+        case VK_XBUTTON1: return TR("боковая кнопка мыши 1", "mouse button 4");
+        case VK_XBUTTON2: return TR("боковая кнопка мыши 2", "mouse button 5");
+    }
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::string(1, (char)vk);
     UINT sc = MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_VSC);
     switch (vk) {  // the extended ones, else Windows names the numpad's
@@ -232,7 +237,11 @@ void RenderConnectMenu() {
         g.Text(FONT_BIG, cx, cy, TR("Клавиши", "Keys"), kSaBlue, TEXT_SHADOW);
         cy += bh + 22 * s;
         const char* labels[kBoundKeys] = {TR("Чат", "Chat"), TR("Сесть пассажиром", "Enter as a passenger"),
-                                          TR("Список игроков", "Player list"), TR("Микрофон", "Microphone")};
+                                          TR("Список игроков", "Player list"), TR("Микрофон", "Microphone"),
+                                          TR("Умение класса", "Class ability")};
+        // the mouse's middle and side buttons give no key message: looked at while a key is awaited
+        for (int vk : {VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2})
+            if (g_capture >= 0 && (GetAsyncKeyState(vk) & 0x8000)) ConnectMenuKey(vk);
         float kx = cx + cw * 0.55f;
         for (int i = 0; i < kBoundKeys; ++i) {
             g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, labels[i], kText, TEXT_SHADOW);

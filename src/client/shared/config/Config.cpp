@@ -104,6 +104,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     chatKey = ini.GetInt("keys", "chat", chatKey);
     passengerKey = ini.GetInt("keys", "enter_as_passenger", passengerKey);
     playerListKey = ini.GetInt("keys", "player_list", playerListKey);
+    abilityKey = ini.GetInt("keys", "class_ability", abilityKey);
     skinsKey = ini.GetInt("keys", "skins", skinsKey);
 
     debugOverlay = ini.GetBool("debug", "overlay", debugOverlay);

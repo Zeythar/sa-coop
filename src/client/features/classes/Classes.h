@@ -22,6 +22,7 @@ float DamageTakenFactor(bool reviving);  // our player's: the Enforcer takes les
 float MeleeFactor();                     // our player's blows: the Enforcer's hit harder
 float ReviveRate(uint8_t reviver);       // how fast that teammate's revive goes: the Street Doc's twice as fast
 float ReviveHealth(uint8_t reviver, float usual);  // the share of health a revive gives: the Street Doc's full
+float MarkedFactor(game::CPed* victim);  // our player's hit on a ped another Triggerman marked: 1.25
 bool CanSwitch();         // not during a story mission
 bool Choose(uint8_t cls);  // false: not now (a story mission)
 

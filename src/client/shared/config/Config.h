@@ -76,6 +76,7 @@ struct ClientConfig {
     int chatKey = 0x54;               // T
     int passengerKey = 0x47;          // G
     int playerListKey = 0x71;         // F2
+    int abilityKey = 0x04;            // VK_MBUTTON: the class's ability (features/classes)
     int skinsKey = 0x73;              // F4: not a letter, a cheat code being typed never opens the skins
 
     // [debug]

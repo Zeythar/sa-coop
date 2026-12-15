@@ -25,6 +25,8 @@ float FriendlyShare(game::CPed* victim, int weapon);
 bool LocalDowned();
 // our player holds the revive key beside a downed teammate (Missions.cpp)
 bool LocalReviving();
+// that teammate's game says it lies downed (Missions.cpp)
+bool PeerDowned(uint8_t id);
 // the mod itself gave our player health or armour (a revive, a world reload): the no-healing guard takes it as it is
 void HealthSet();
 }  // namespace hard

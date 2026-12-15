@@ -7073,6 +7073,7 @@ bool HostMissionRecent(uint64_t graceMs) { return g_partnerMission || NowMs() - 
 namespace hard {
 bool LocalDowned() { return g_downed.on || CanGoDown(FindPlayerPed(0)); }  // the frame of the fall too
 bool LocalReviving() { return g_reviveHeld && g_reviveNear != 0xFF; }
+bool PeerDowned(uint8_t id) { return g_othersDown.count(id) != 0; }
 }  // namespace hard
 std::string HostMissionName() { return g_partnerMission ? g_hostMission : std::string(); }
 bool SceneWatched() { return g_watching; }

@@ -121,5 +121,6 @@ Each player picks a crew role: better with some weapons, and one way to help the
    levels). **Built.** A player with no class picked has every gun at gangster at most.
 3. Enforcer damage reduction, Street Doc revive bonuses. **Built** (Enforcer: 25% less damage, 50% less while
    holding a revive, melee 50% harder; Street Doc: revives twice as fast, the revived get up at full health).
-4. Wheelman's tougher car.
-5. Street Doc's heal, Triggerman's radar spotting.
+4. Wheelman's tougher car. **Built** (each frame, 40% of the health the car he drives lost is given back).
+5. Street Doc's heal, Triggerman's radar spotting. **Built** (one class ability key: middle mouse button, right stick
+   click on a gamepad; heal within 4 m; mark: blip and arrow for 10 s, +25% from the others).
