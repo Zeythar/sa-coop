@@ -113,15 +113,20 @@ void HandleHeal(uint8_t from, Reader& r) {
 }
 
 // ---- Triggerman: marks the ped under his crosshair (or locked on) for every game, one mark each
+// netId: the ped as every game knows it (0: not shared, as when playing alone: peds are only announced to partners);
+// handle: this game's own (the Triggerman's game marks by it, the others by netId)
 struct Mark {
     uint16_t netId = 0;
+    int handle = -1;
     uint64_t untilMs = 0;
     int blip = 0;
 };
 std::map<uint8_t, Mark> g_marks;  // by Triggerman
 
+bool Active(const Mark& m) { return m.netId || m.handle >= 0; }
+
 CPed* MarkedPed(const Mark& m) {
-    int h = Peds::Instance().HandleOf(m.netId);
+    int h = m.handle >= 0 ? m.handle : m.netId ? Peds::Instance().HandleOf(m.netId) : -1;
     CPed* p = h >= 0 ? GetPed(h) : nullptr;
     return p && p->Health() > 0.0f ? p : nullptr;
 }
@@ -131,12 +136,12 @@ void Unmark(Mark& m) {
     m = {};
 }
 
-void SetMark(uint8_t by, uint16_t netId) {
+void SetMark(uint8_t by, uint16_t netId, int handle = -1) {
     Mark& m = g_marks[by];
     Unmark(m);
-    if (!netId) return;
-    m.netId = netId, m.untilMs = NowMs() + kMarkMs;
-    if (int h = Peds::Instance().HandleOf(netId); h >= 0) {
+    if (!netId && handle < 0) return;
+    m.netId = netId, m.handle = handle, m.untilMs = NowMs() + kMarkMs;
+    if (int h = handle >= 0 ? handle : Peds::Instance().HandleOf(netId); h >= 0) {
         Cmd(0x0187).I(h).Out(&m.blip).Run();  // ADD_BLIP_FOR_CHAR
         Cmd(0x0165).I(m.blip).I(4).Run();     // CHANGE_BLIP_COLOUR: yellow
         Cmd(0x018B).I(m.blip).I(2).Run();     // CHANGE_BLIP_DISPLAY: the radar only
@@ -146,15 +151,19 @@ void SetMark(uint8_t by, uint16_t netId) {
 void TriggermanMark(CPlayerPed* me) {
     CEntity* t = me->TargetedObject();
     CPed* p = t && t->IsPed() ? (CPed*)t : Field<CPed*>(me, 0x79C);  // locked on, or under the free aim's crosshair
-    if (!p || p->Health() <= 0.0f || p->IsPlayer() || Players::Instance().FindByPed(p)) return;
-    if (p->PedType() == 8) return;  // GANG2: Grove Street, ours
+    if (!p || p->Health() <= 0.0f || p->IsPlayer() || Players::Instance().FindByPed(p) || p->PedType() == 8) {  // 8: Grove
+        LOGI("Classes: no ped to mark (%p, locked on %p)", (void*)p, (void*)t);
+        return;
+    }
     NetPed* np = Peds::Instance().Find(p);
-    if (!np) return;
-    Writer w(G_CLASS_MARK);
-    w.U16(np->netId);
-    Net().Send(CH_RELIABLE, w);
-    SetMark(Net().MyId(), np->netId);
-    LOGI("Classes: marked ped %04X", np->netId);
+    uint16_t netId = np ? np->netId : 0;
+    if (netId) {
+        Writer w(G_CLASS_MARK);
+        w.U16(netId);
+        Net().Send(CH_RELIABLE, w);
+    }
+    SetMark(Net().MyId(), netId, GetPedRef(p));
+    LOGI("Classes: marked ped %04X (handle %d)", netId, GetPedRef(p));
 }
 
 void HandleMark(uint8_t from, Reader& r) {
@@ -164,7 +173,7 @@ void HandleMark(uint8_t from, Reader& r) {
 
 void MarksUpdate(uint64_t now) {
     for (auto& [by, m] : g_marks)
-        if (m.netId && (now > m.untilMs || !MarkedPed(m) || !Net().Classes() || Net().ClassOf(by) != CLASS_TRIGGERMAN)) Unmark(m);
+        if (Active(m) && (now > m.untilMs || !MarkedPed(m) || !Net().Classes() || Net().ClassOf(by) != CLASS_TRIGGERMAN)) Unmark(m);
 }
 
 // a yellow arrow over each marked ped's head, as the name tags are drawn
@@ -174,7 +183,7 @@ void DrawMarks() {
     auto& g = ui::Gfx();
     float s = g.Scale();
     for (auto& [by, m] : g_marks) {
-        CPed* p = m.netId ? MarkedPed(m) : nullptr;
+        CPed* p = Active(m) ? MarkedPed(m) : nullptr;
         if (!p || p->AreaCode() != me->AreaCode()) continue;
         CVector head = p->GetPosition() + CVector{0, 0, 1.2f};
         float sx, sy, depth;
