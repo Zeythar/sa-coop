@@ -24,6 +24,7 @@ uint32_t FlagsForChannel(uint8_t channel) {
     switch (channel) {
         case proto::CH_RELIABLE:
         case proto::CH_BULK:
+        case proto::CH_MUSIC:
             return ENET_PACKET_FLAG_RELIABLE;
         case proto::CH_VOICE:
             return ENET_PACKET_FLAG_UNSEQUENCED;

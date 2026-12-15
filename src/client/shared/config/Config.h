@@ -64,6 +64,10 @@ struct ClientConfig {
     int micDevice = -1;               // WAVE_MAPPER
     int speakerDevice = -1;
 
+    // [music]
+    bool shareMusic = true;           // our User Track Player goes to the passengers of the car we drive
+    bool hearMusic = true;            // the User Track Player of the driver of the car we ride in plays here
+
     // [keys]
     int chatKey = 0x54;               // T
     int passengerKey = 0x47;          // G

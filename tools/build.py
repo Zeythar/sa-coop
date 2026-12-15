@@ -53,6 +53,13 @@ ENET = lib("enet", [f"third_party/enet/{f}.c" for f in
 MINHOOK = lib("minhook", ["third_party/minhook/src/buffer.c", "third_party/minhook/src/hook.c",
                           "third_party/minhook/src/trampoline.c", "third_party/minhook/src/hde/hde32.c"],
               includes=["third_party/minhook/include"], cflags=["-w"])
+# Opus 1.5.2 (Xiph.org, BSD): the float build, no SIMD paths, no deep-learning extensions; third_party/opus/sources.txt is
+# its own list of the encoder's and decoder's files (celt_sources.mk, silk_sources.mk, opus_sources.mk)
+OPUS = lib("opus", [f"third_party/opus/{f}" for f in
+                    (ROOT / "third_party" / "opus" / "sources.txt").read_text().split()],
+           includes=["third_party/opus/include", "third_party/opus/celt", "third_party/opus/silk",
+                     "third_party/opus/silk/float", "third_party/opus/src"],
+           defines=["-DOPUS_BUILD", "-DVAR_ARRAYS", "-DHAVE_LRINTF", "-DHAVE_LRINT"], cflags=["-w"])
 
 COMMON_INC = ["src", "third_party/enet/include"]  # src/common: code of all three binaries
 
@@ -63,9 +70,9 @@ def targets(extra=()):
         "name": "client", "kind": "dll", "out": "coop.dll",
         "sources": glob("src/client", "**/*.cpp") + list(extra),
         "rc": glob("src/client", "*.rc"),
-        "includes": COMMON_INC + ["src/client", "third_party/minhook/include"],
+        "includes": COMMON_INC + ["src/client", "third_party/minhook/include", "third_party/opus/include"],
         "defines": ["-DCOOP_CLIENT"], "cflags": [],
-        "deps": [common, ENET, MINHOOK],
+        "deps": [common, ENET, MINHOOK, OPUS],
         "libs": ["-lws2_32", "-lwinmm", "-lgdi32", "-luser32", "-lkernel32", "-lole32", "-loleaut32", "-lshell32", "-luuid",
                  "-ldbghelp", "-lwinhttp"],
     }
@@ -254,11 +261,12 @@ def assemble_dist(debug):
             dst = dist / f.relative_to(ROOT / "package")
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dst)
-    licenses = dist / "coop" / "licenses"  # the binaries carry ENet and MinHook: their notices go along
+    licenses = dist / "coop" / "licenses"  # the binaries carry ENet, MinHook and Opus: their notices go along
     licenses.mkdir()
     shutil.copy2(ROOT / "LICENSE", licenses / "SA-COOP.txt")
     shutil.copy2(ROOT / "third_party" / "enet" / "LICENSE", licenses / "ENet.txt")
     shutil.copy2(ROOT / "third_party" / "minhook" / "LICENSE.txt", licenses / "MinHook.txt")
+    shutil.copy2(ROOT / "third_party" / "opus" / "COPYING", licenses / "Opus.txt")
     shutil.copy2(ROOT / "third_party" / "fontawesome" / "LICENSE.txt", licenses / "FontAwesome.txt")  # the microphone icon
     archive = shutil.make_archive(str(ROOT / "dist" / "SA-COOP"), "zip", dist)
     print(f"dist assembled in {dist.relative_to(ROOT)} and {Path(archive).relative_to(ROOT)}")

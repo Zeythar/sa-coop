@@ -5,8 +5,9 @@
 // the station, the tracks queued on it and where the playing one is. The passenger's game tunes in to the same station,
 // puts the same tracks in the queue and starts the playing one at the driver's point. Only the driver retunes (the
 // user's choice): a passenger's radio buttons do nothing while the driver is a remote player. The User Track Player
-// plays files of the player's own computer: a passenger's plays its own tracks (no files go over the network), and the
-// chat says so.
+// plays files of the player's own computer: the driver's game streams its sound to the passengers (Music.cpp), and a
+// passenger's own User Track Player plays that stream. With the stream off at either end a passenger's plays its own
+// tracks, and the chat says so.
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -17,6 +18,7 @@
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
+#include "features/music/Music.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -34,7 +36,6 @@ constexpr uintptr_t kAudioEngine = 0xB6BC90;  // AudioEngine
 // the settings of the car this game's player rides in (tVehicleAudioSettings*): set by
 // CAEVehicleAudioEntity::TurnOnRadioForVehicle (0x4F5B20) for the driver and the passengers alike, cleared as they get out
 constexpr uintptr_t kRadioCarSettings = 0xB6B99C;
-constexpr uintptr_t kUserTracksCount = 0xB6B970 + 0x06;  // AEUserRadioTrackManager.m_nUserTracksCount
 
 // CAERadioTrackManager
 constexpr int kMode = 0x68;             // m_nMode (eRadioTrackMode)
@@ -226,7 +227,9 @@ void Tune(int8_t station, const RadioState* s) {
     g_unproven = true;
 }
 
-bool g_toldUserTracks = false;  // the chat said the driver's User Track Player is not heard here
+bool g_toldUserTracks = false;  // the chat said what of the driver's User Track Player is heard here
+bool g_toldHearing = false;     // ...and that it was the driver's stream
+bool g_tunedHearing = false;    // our User Track Player was last started for the driver's stream
 bool g_toldButtons = false;     // the chat said only the driver retunes
 
 // The game remembers the station of the car its player gets out of (CAERadioTrackManager::StopRadio: the station, the time
@@ -288,23 +291,33 @@ void PassengerUpdate() {
         return;
     }
     RadioState& s = it->second;
+    bool hearing = s.station == RADIO_USER_TRACKS && music::Hearing(rp->id);  // the driver's stream plays here
     if (s.station != RADIO_USER_TRACKS) {
         g_toldUserTracks = false;
-    } else if (!g_toldUserTracks) {
+    } else if (!g_toldUserTracks || g_toldHearing != hearing) {
         g_toldUserTracks = true;
-        ui::TheChat().AddSystem(Ref<uint16_t>(kUserTracksCount)
-                                    ? TR("Водитель слушает свою музыку, а у вас играет ваша.",
-                                         "The driver listens to their own music, and yours plays for you.")
-                                    : TR("Водитель слушает свою музыку. Своей музыки у вас нет, и радио выключено.",
-                                         "The driver listens to their own music. You have none of your own, so the radio is off."));
+        g_toldHearing = hearing;
+        if (hearing)
+            ui::TheChat().AddSystem(std::string(TR("Играет музыка водителя: ", "Playing the driver's music: ")) + Net().PeerName(rp->id));
+        else
+            ui::TheChat().AddSystem(music::OwnTracks()
+                                        ? TR("Водитель слушает свою музыку, а у вас играет ваша.",
+                                             "The driver listens to their own music, and yours plays for you.")
+                                        : TR("Водитель слушает свою музыку. Своей музыки у вас нет, и радио выключено.",
+                                             "The driver listens to their own music. You have none of your own, so the radio is off."));
     }
     int8_t want = s.station;
-    if (want == RADIO_USER_TRACKS && !Ref<uint16_t>(kUserTracksCount)) want = RADIO_OFF;  // no tracks of our own
+    if (want == RADIO_USER_TRACKS && !hearing && !music::OwnTracks()) want = RADIO_OFF;  // no tracks of our own
     int8_t mine = Requested<int8_t>(kStation);
     if (g_pending && mine == want) return;
     if (want == RADIO_OFF || want == RADIO_USER_TRACKS || s.n == 0) {
-        if (mine == want) return;
-        LOGI("Radio: player %d's station %d", rp->id, want);
+        // our User Track Player plays our own files and the driver's stream came (or the other way round): started again,
+        // the track it starts is the other one (Music.cpp's LoadUserTrack)
+        bool restart = want == RADIO_USER_TRACKS && mine == want && hearing != g_tunedHearing;
+        if (mine == want && !restart) return;
+        LOGI("Radio: player %d's station %d%s", rp->id, want, want == RADIO_USER_TRACKS ? (hearing ? " (their stream)" : " (our own tracks)") : "");
+        if (want == RADIO_USER_TRACKS && hearing) music::BeforeTune();
+        g_tunedHearing = want == RADIO_USER_TRACKS && hearing;
         Tune(want, nullptr);
         return;
     }
@@ -456,7 +469,7 @@ private:
         g_pending = g_pendingSync = g_unproven = false;
         g_playTrackMs = 0;
         g_fixedTrack = -1;
-        g_toldUserTracks = g_toldButtons = false;
+        g_toldUserTracks = g_toldButtons = g_toldHearing = g_tunedHearing = false;
         g_rideCar = nullptr;
     }
 };

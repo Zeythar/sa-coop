@@ -94,6 +94,8 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
         voiceProximity = ini.GetBool("voice", "proximity", false) ? 1 : std::clamp(ini.GetInt("voice", "proximity", 0), 0, 2);
     micDevice = ini.GetInt("voice", "mic_device", micDevice);
     speakerDevice = ini.GetInt("voice", "speaker_device", speakerDevice);
+    shareMusic = ini.GetBool("music", "share", shareMusic);
+    hearMusic = ini.GetBool("music", "hear", hearMusic);
 
     chatKey = ini.GetInt("keys", "chat", chatKey);
     passengerKey = ini.GetInt("keys", "enter_as_passenger", passengerKey);

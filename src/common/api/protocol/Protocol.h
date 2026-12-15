@@ -23,7 +23,8 @@ enum Channel : uint8_t {
     CH_STATE = 1,     // unreliable sequenced: positions/states
     CH_VOICE = 2,     // unreliable: voice frames
     CH_BULK = 3,      // ordered, reliable: file transfers (save game)
-    CH_COUNT = 4,
+    CH_MUSIC = 4,     // ordered, reliable: a driver's User Track Player for the passengers (seconds ahead: time to resend)
+    CH_COUNT = 5,
 };
 
 enum MsgId : uint8_t {
@@ -288,6 +289,10 @@ enum MsgId : uint8_t {
                               // (0.1 s), u8 revive progress (0-255), u8 the reviver (0xFF none)
     G_REVIVE = 193,           // reliable, a reviver -> all: u8 the downed player it holds the key beside (sent while held)
                               // in all; none left: the host's mission failed
+    G_MUSIC = 194,            // music channel, a driver's game -> all (Music.cpp): u8 stream, u32 frame (960 samples at
+                              // 48 kHz from the stream's start), the rest one Opus packet (20 ms, stereo)
+    G_MUSIC_SYNC = 195,       // state channel, the same driver every 250 ms while it streams: u8 stream, u16 vehicle,
+                              // u8 on (0: the stream ended), i32 the sample of the stream its player hears now
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,
 };
