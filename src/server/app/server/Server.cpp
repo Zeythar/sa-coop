@@ -420,6 +420,16 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.partnerTeleport = m_cfg.partnerTeleport;
     wel.sharedLife = m_cfg.sharedLife;
     wel.partnerCheats = m_cfg.partnerCheats;
+    wel.damageTaken = (uint16_t)std::clamp(m_cfg.damageTaken, 50, 500);
+    wel.missionLives = (uint8_t)std::clamp(m_cfg.missionLives, 0, 9);
+    wel.noCheats = m_cfg.noCheats;
+    wel.enemyHealth = (uint16_t)std::clamp(m_cfg.enemyHealth, 100, 500);
+    wel.sharpAim = m_cfg.sharpAim;
+    wel.sharedWanted = m_cfg.sharedWanted;
+    wel.extraEnemies = (uint8_t)std::clamp(m_cfg.extraEnemies, 0, 100);
+    wel.noHealing = (uint8_t)std::clamp(m_cfg.noHealing, 0, 2);
+    wel.strayDamage = (uint8_t)std::clamp(m_cfg.strayDamage, 0, 100);
+    wel.downTime = (uint8_t)std::clamp(m_cfg.downTime, 0, 120);
     wel.phoneHost = m_cfg.phoneHost;
     wel.worldAvailable = !m_world.empty();
     Writer w(S_WELCOME);

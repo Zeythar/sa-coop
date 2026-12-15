@@ -17,6 +17,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
+#include "features/hard-mode/HardMode.h"
 #include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
 #include "shared/api/net-session/Session.h"
@@ -466,7 +467,8 @@ PedSyncState Peds::Capture(NetPed& np) {
     s.flags = (IsPedDead(ped) ? PedSyncState::F_DEAD : 0) | (ped->IsDucking() ? PedSyncState::F_DUCKING : 0) |
               (ped->PedFlags() & (1u << 29) ? PedSyncState::F_NO_DRAG : 0);  // CPed::bDontDragMeOutCar
     s.walkGroup = (uint8_t)std::clamp(Field<int32_t>(ped, 0x4D4), 0, 0xFE);  // CPed::m_nAnimGroup
-    s.extra = ped->PedFlags3() & (1u << 12) ? PedSyncState::X_WAVE : 0;  // CPed::bPartOfAttackWave
+    s.extra = (ped->PedFlags3() & (1u << 12) ? PedSyncState::X_WAVE : 0) |  // CPed::bPartOfAttackWave
+              (hard::Tough(ped) ? PedSyncState::X_TOUGH : 0);
 
     // guns: shots show up as the clip emptying (the gun task fires on its own schedule), on foot and out of a car
     CWeapon& w = ped->ActiveWeapon();
@@ -1159,6 +1161,7 @@ void Peds::ApplyMirror(NetPed& np) {
     }
     ped->Health() = std::max<float>(1.0f, st.health);
     ped->Armour() = st.armour;
+    if (st.extra & PedSyncState::X_TOUGH) hard::SharpenCopy(np.netId, ped);  // its gunfire here is real
     // a driver the owner's mission keeps at the wheel (Smoke on the bike of "Just Business"): pulled off here, our player
     // took the mission's bike over, and on the owner Smoke sat on what had become a copy and went nowhere
     uint32_t& pf = ped->PedFlags();

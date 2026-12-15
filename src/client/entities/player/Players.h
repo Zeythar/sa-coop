@@ -39,6 +39,8 @@ struct RemotePlayer {
     uint16_t enterNetId = 0;    // an enter that came before its vehicle's copy here (its model loading), and when
     int8_t enterSeat = -1;
     uint64_t enterAskedMs = 0;
+    uint16_t driverEnterNetId = 0;  // the car its copy here was sent to the wheel of (StartEnter), and when
+    uint64_t driverEnterMs = 0;
     uint64_t exitTaskMs = 0;
     uint64_t offBikeMs = 0;     // since when it is off the bike our player still rides behind it (ApplyState)
     bool deadShown = false;     // the owner reported death and the local ped plays it
@@ -93,6 +95,8 @@ public:
 
     RemotePlayer* FindByPed(game::CPed* ped);
     RemotePlayer* Get(uint8_t id);
+    // the point over player id's head its name tag hangs from (back buffer coordinates) and its fade; false: not shown
+    bool ScreenAnchor(uint8_t id, float& sx, float& sy, float& alpha);
     // the copy's model as SET_PLAYER_MODEL changes a player's (0: CJ in his clothes); false if it cannot be loaded
     static bool SetModel(game::CPlayerPed* ped, int model);
     const std::map<uint8_t, RemotePlayer>& All() const { return m_remote; }
@@ -107,6 +111,11 @@ public:
     // onNoSeat (features/aboard: a vehicle with no seat for us) has its try. `only`: that vehicle (the host's, where its
     // mission put the host, Missions), else the nearest
     bool TryEnterAsPassenger();
+    // Two players going for one car's wheel at once (the driver's seat rule, DetectCarTasks): ours has a claim on it
+    // when it sits at the wheel (*sinceMs 0) or is on its way there (*sinceMs: when it set off)
+    bool OurDriverClaim(game::CVehicle* v, uint64_t* sinceMs) const;
+    // our player gives the wheel to the other one and takes the nearest free passenger seat
+    void GiveWayAsDriver(game::CVehicle* v, uint8_t to);
     bool (*onNoSeat)(game::CVehicle* only) = nullptr;
     // The host's mission moved the host and takes our player along (Missions, CS_FOLLOW), `indoors`: into an interior,
     // `onFoot`: to a start point where the host started now (StartNow), off any vehicle.
@@ -182,6 +191,8 @@ private:
     uint64_t m_markSentMs = 0;  // our mark's colour went out last then
     PadState m_lastSentPad;
     game::CVehicle* m_enterReported = nullptr;
+    game::CVehicle* m_driverEnterCar = nullptr;  // the wheel our player is on its way to, and since when
+    uint64_t m_driverEnterMs = 0;
     uint8_t m_bringFrom = 0xFF;  // AllowBring
     uint64_t m_bringUntil = 0;
     bool m_exitReported = false;

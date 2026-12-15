@@ -7,8 +7,9 @@
 #include <cstdint>
 
 namespace coop {
-// Bumped on any incompatible change of the network protocol.
-constexpr uint32_t kProtocolVersion = 67;
+// Bumped on any incompatible change of the network protocol. The hard-mode build counts on its own (1000 + upstream's):
+// its rules are in both games, so only games of this build meet.
+constexpr uint32_t kProtocolVersion = 1071;
 constexpr uint16_t kDefaultPort = 7788;
 // Size of gta_sa.exe 1.0 US (HOODLUM) — the only supported executable.
 constexpr uint32_t kSupportedExeSize = 14383616;

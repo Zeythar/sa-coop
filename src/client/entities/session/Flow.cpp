@@ -194,6 +194,16 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
     cmd += cfg.partnerTeleport ? L" --partner-teleport 1" : L" --partner-teleport 0";
     cmd += cfg.sharedLife ? L" --shared-life 1" : L" --shared-life 0";
     cmd += cfg.partnerCheats ? L" --partner-cheats 1" : L" --partner-cheats 0";
+    cmd += L" --damage-taken " + std::to_wstring(cfg.damageTaken);  // hard mode
+    cmd += L" --mission-lives " + std::to_wstring(cfg.missionLives);
+    cmd += cfg.noCheats ? L" --no-cheats 1" : L" --no-cheats 0";
+    cmd += L" --enemy-health " + std::to_wstring(cfg.enemyHealth);
+    cmd += cfg.sharpAim ? L" --sharp-aim 1" : L" --sharp-aim 0";
+    cmd += cfg.sharedWanted ? L" --shared-wanted 1" : L" --shared-wanted 0";
+    cmd += L" --extra-enemies " + std::to_wstring(cfg.extraEnemies);
+    cmd += L" --no-healing " + std::to_wstring(cfg.noHealing);
+    cmd += L" --stray-damage " + std::to_wstring(cfg.strayDamage);
+    cmd += L" --down-time " + std::to_wstring(cfg.downTime);
     cmd += L" --max " + std::to_wstring(cfg.maxPlayers);
 
     if (!g_serverJob) {
@@ -353,6 +363,16 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "partner_teleport", cfg.partnerTeleport);
     ini.SetInt("connect", "shared_life", cfg.sharedLife);
     ini.SetInt("connect", "partner_cheats", cfg.partnerCheats);
+    ini.SetInt("connect", "damage_taken", cfg.damageTaken);
+    ini.SetInt("connect", "mission_lives", cfg.missionLives);
+    ini.SetInt("connect", "no_cheats", cfg.noCheats);
+    ini.SetInt("connect", "enemy_health", cfg.enemyHealth);
+    ini.SetInt("connect", "sharp_aim", cfg.sharpAim);
+    ini.SetInt("connect", "shared_wanted", cfg.sharedWanted);
+    ini.SetInt("connect", "extra_enemies", cfg.extraEnemies);
+    ini.SetInt("connect", "no_healing", cfg.noHealing);
+    ini.SetInt("connect", "stray_damage", cfg.strayDamage);
+    ini.SetInt("connect", "down_time", cfg.downTime);
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
     ini.SetInt("keys", "chat", cfg.chatKey);  // the keys page
     ini.SetInt("keys", "enter_as_passenger", cfg.passengerKey);

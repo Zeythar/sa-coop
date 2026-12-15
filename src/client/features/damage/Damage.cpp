@@ -32,6 +32,7 @@
 #include "entities/ped/Peds.h"
 #include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
+#include "features/hard-mode/HardMode.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/game/Game.h"
 #include "shared/game/Script.h"
@@ -210,6 +211,16 @@ int SideHere(CEntity* hitter, int weapon, int dir) {
 using GenerateDamageFn = bool(__cdecl*)(CPed*, CEntity*, int, int, int, int);
 GenerateDamageFn g_origGenerateDamage = nullptr;
 
+// Hard mode (the host's choice, Welcome::damageTaken): our player takes more damage. Each game scales the hits on its
+// own player only, as it alone applies them: NPCs' bullets and blows, blasts, cars, and what the other game tells of
+// (HandleDamage: the other player's friendly fire, its NPCs' blows). A fire burning on the player is the exception
+// (CTaskSimplePlayerOnFire takes its health without this event).
+int Taken(CPed* victim, int damage) {
+    int pct = Net().DamageTaken();
+    if (pct == 100 || damage <= 0 || victim != (CPed*)FindPlayerPed(0)) return damage;
+    return std::max(1, (int)std::lround(damage * pct / 100.0));
+}
+
 // CWeapon::GenerateDamageEvent(victim, creator, weapon, damage, bodyPart, direction): every ped damage
 // (bullets, melee, explosions, fire, vehicle hits) goes through it. It tells whether the hit counts (blood, a fight
 // hit): one decided in the other game still does here.
@@ -222,7 +233,7 @@ bool __cdecl HookGenerateDamageEvent(CPed* victim, CEntity* creator, int weapon,
         bool fromRemote = IsRemotePlayerEntity(creator);
         if (fromRemote && victim == FindPlayerPed(0))  // see the top of the file
             return Net().FriendlyFire() && !IsDirect(weapon) && !SameRide(victim, creator)
-                       ? g_origGenerateDamage(victim, creator, weapon, damage, piece, dir)
+                       ? g_origGenerateDamage(victim, creator, weapon, Taken(victim, damage), piece, dir)
                        : true;
         // A mirrored ped's blow is its owner's to tell (TARGET_PLAYER from there). A mirror fighting here too (29.10: 29FE,
         // 1C47, 1F13) hit our player a second time out of step, and its blows on the copy went there as this game's
@@ -246,6 +257,10 @@ bool __cdecl HookGenerateDamageEvent(CPed* victim, CEntity* creator, int weapon,
             }
             if (Net().FriendlyFire() && IsDirect(weapon) && IsLocalPlayerEntity(creator)) {
                 if (SameRide(victim, creator)) return true;
+                // hard mode: a teammate who stepped into a burst aimed elsewhere takes a share of it (or none)
+                float share = hard::FriendlyShare(victim, weapon);
+                if (share <= 0.0f) return true;
+                if (share < 1.0f) damage = std::max(1, (int)std::lround(damage * share));
                 SendDamage(TARGET_PLAYER_BY_PLAYER, rp->id, 0, weapon, (float)damage, piece, dir, victim->GetPosition(), 0, creator);
                 LOGI("Hit player %d: weapon %d, damage %d", rp->id, weapon, damage);
                 return true;
@@ -272,7 +287,8 @@ bool __cdecl HookGenerateDamageEvent(CPed* victim, CEntity* creator, int weapon,
             return true;
         }
     }
-    return g_origGenerateDamage(victim, creator, weapon, damage, piece, dir);
+    hard::AdjustHit(victim, weapon, damage, piece);  // our own hit on our tough enemy (the partners': HandleDamage)
+    return g_origGenerateDamage(victim, creator, weapon, Taken(victim, damage), piece, dir);
 }
 
 // CFireManager::StartFire(target, creator, size, unused, lifetime, generations): a fire lit on a ped, a car or an
@@ -606,7 +622,11 @@ void HandleDamage(uint8_t from, Reader& r) {
                 }
                 FightAs fight(by, fightSet, fightMove);
                 if (weapon == WEAPON_RAMMEDBYCAR && car) g_origKillWithCar(ped, nullptr, car, damage, 0);
-                else if (weapon != WEAPON_RAMMEDBYCAR) g_origGenerateDamage(ped, by, weapon, (int)damage, piece, dir);
+                else if (weapon != WEAPON_RAMMEDBYCAR) {
+                    int dmg = (int)damage;
+                    hard::AdjustHit(ped, weapon, dmg, piece);  // a partner's headshot on our tough enemy
+                    g_origGenerateDamage(ped, by, weapon, dmg, piece, dir);
+                }
             }
             LOGI("Player %d hit our ped %04X: weapon %d, damage %.0f, health now %.0f", from, netId, weapon, damage, ped->Health());
             if (ped->Health() <= 0.0f) {  // the loot falls in the killer's game
@@ -635,10 +655,18 @@ void HandleDamage(uint8_t from, Reader& r) {
         }
     } else if (kind == TARGET_PLAYER_BY_PLAYER) {
         if (!Net().FriendlyFire()) return;
+        // A bullet decided where the shooter's game still showed us: on foot here and already well away from that spot
+        // (out of the line of fire before the shot came), it missed. A blow or one in a car counts as before.
+        if (CPlayerPed* me = FindPlayerPed(0); me && weapon > WEAPON_LAST_MELEE && !me->InVehicle() && std::isfinite(p.x)) {
+            CVector off = me->GetPosition() - CVector{p.x, p.y, p.z};
+            if (off.Length() > 2.5f)
+                return LOGI("Player %d's bullet (weapon %d) hit us where we were %.1f m ago: a miss here", from, weapon, off.Length());
+        }
         {
             KeepWanted keep;
             FightAs fight(attacker, fightSet, fightMove);
-            g_origGenerateDamage(FindPlayerPed(0), attacker, weapon, (int)damage, piece, SideHere(attacker, weapon, dir));
+            g_origGenerateDamage(FindPlayerPed(0), attacker, weapon, Taken(FindPlayerPed(0), (int)damage), piece,
+                                 SideHere(attacker, weapon, dir));
         }
         LOGI("Player %d hit us: weapon %d, damage %.0f, health now %.0f", from, weapon, damage, FindPlayerPed(0)->Health());
     } else if (kind == TARGET_PLAYER) {
@@ -651,7 +679,8 @@ void HandleDamage(uint8_t from, Reader& r) {
         CPed* npc = h >= 0 ? GetPed(h) : nullptr;
         {
             FightAs fight(npc, fightSet, fightMove);
-            g_origGenerateDamage(FindPlayerPed(0), npc, weapon, (int)damage, piece, SideHere(npc, weapon, dir));
+            g_origGenerateDamage(FindPlayerPed(0), npc, weapon, Taken(FindPlayerPed(0), (int)damage), piece,
+                                 SideHere(npc, weapon, dir));
         }
         LOGI("An NPC %04X of player %d hit us: weapon %d, damage %.0f (fight set %d, move %d)", netId, from, weapon, damage,
              fightSet == 0xFF ? -1 : fightSet, fightMove == 0xFF ? -1 : fightMove);

@@ -22,6 +22,16 @@ struct Config {
     bool partnerTeleport = true;  // the partners may use /tp and /tphere
     bool sharedLife = false;      // a partner's death fails the host's story mission
     bool partnerCheats = true;    // the partners' cheat codes work
+    int damageTaken = 100;        // hard mode: the damage every player takes, in percent
+    int missionLives = 0;         // hard mode: the team's lives in a story mission, 0 = unlimited
+    bool noCheats = false;        // hard mode: no cheat codes for anybody, the host included
+    int enemyHealth = 100;        // hard mode: story-mission enemies' health, in percent
+    bool sharpAim = false;        // hard mode: story-mission enemies aim better
+    bool sharedWanted = false;    // hard mode: a player's new stars reach the others
+    int extraEnemies = 0;         // hard mode: more story-mission enemies on foot, in percent (0, 50, 100)
+    int noHealing = 0;            // hard mode: no healing in story missions (1), nor armour (2)
+    int strayDamage = 0;          // hard mode: a stray bullet's share of damage on a teammate, in percent
+    int downTime = 30;            // hard mode: seconds a fallen player lies downed for a revive (0: none)
     bool phoneHost = false;       // the server runs inside a phone's game, whose player is the host (Welcome::phoneHost)
     uint16_t port = 7788;
     int maxPlayers = 2;

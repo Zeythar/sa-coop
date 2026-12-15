@@ -187,7 +187,7 @@ void RenderConnectMenu() {
     float lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), mh = g.LineHeight(FONT_MENU),
           ch = g.LineHeight(FONT_MENU_SMALL), bh = g.LineHeight(FONT_BIG);
     float rowH = lh + 14 * s;
-    float W = 820 * s, H = 690 * s;
+    float W = 820 * s, H = 1010 * s;  // 320 more than upstream's: the host's hard-mode rows
     float x = (g.Width() - W) * 0.5f, y = (g.Height() - H) * 0.5f;
     float cx = x + 52 * s, cw = W - 104 * s;
     float room = mh * 1.6f;  // the space beside a menu item's name
@@ -419,10 +419,69 @@ void RenderConnectMenu() {
             if (w::Checkbox("tp", cx, cy, TR("Запретить напарникам /tp и /tphere", "No /tp and /tphere for partners"), noTeleport))
                 Cfg().partnerTeleport = !noTeleport;
             cy += lh * 0.8f + 22 * s;
-            bool noCheats = !Cfg().partnerCheats;
-            if (w::Checkbox("cheats", cx, cy, TR("Запретить напарникам чит-коды", "No cheat codes for partners"), noCheats))
-                Cfg().partnerCheats = !noCheats;
-            cy += lh * 0.8f + 22 * s;
+            // cheat codes for everybody, for the host only (partner_cheats = 0) or for nobody (hard mode: no_cheats)
+            int cheats = Cfg().noCheats ? 2 : Cfg().partnerCheats ? 0 : 1;
+            const char* cheatsText = cheats == 0   ? TR("Чит-коды: у всех", "Cheat codes: everybody")
+                                     : cheats == 1 ? TR("Чит-коды: только у хоста", "Cheat codes: the host only")
+                                                   : TR("Чит-коды: ни у кого", "Cheat codes: nobody");
+            if (int d = w::Selector("cheats", cx, cy, cw, rowH, cheatsText)) {
+                cheats = (cheats + d + 3) % 3;
+                Cfg().partnerCheats = cheats == 0;
+                Cfg().noCheats = cheats == 2;
+            }
+            cy += rowH + 12 * s;
+            // hard mode: the damage the players take and the team's lives in a story mission
+            static const int kDamage[] = {100, 125, 150, 200, 300};
+            static const int kLives[] = {0, 1, 2, 3, 5};
+            auto step = [](const int* v, int n, int cur, int d) {
+                int i = 0;
+                while (i < n - 1 && v[i] != cur) ++i;
+                return v[(i + d + n) % n];
+            };
+            float half = (cw - 20 * s) * 0.5f;
+            if (int d = w::Selector("damage", cx, cy, half, rowH,
+                                    Format(TR("Урон: %d%%", "Damage taken: %d%%"), Cfg().damageTaken)))
+                Cfg().damageTaken = step(kDamage, 5, Cfg().damageTaken, d);
+            std::string lives = Cfg().sharedLife      ? std::string(TR("Жизни: 1 (общая жизнь)", "Lives: 1 (shared life)"))
+                                : Cfg().missionLives ? Format(TR("Жизни на миссию: %d", "Lives per mission: %d"), Cfg().missionLives)
+                                                     : std::string(TR("Жизни: без ограничения", "Lives: unlimited"));
+            if (int d = w::Selector("lives", cx + half + 20 * s, cy, half, rowH, lives))
+                Cfg().missionLives = step(kLives, 5, Cfg().missionLives, d);
+            cy += rowH + 12 * s;
+            // hard mode: tougher story-mission enemies (features/hard-mode)
+            static const int kEnemyHealth[] = {100, 150, 200, 300};
+            if (int d = w::Selector("enemyhp", cx, cy, half, rowH,
+                                    Format(TR("Здоровье врагов: %d%%", "Enemy health: %d%%"), Cfg().enemyHealth)))
+                Cfg().enemyHealth = step(kEnemyHealth, 4, Cfg().enemyHealth, d);
+            if (w::Selector("aim", cx + half + 20 * s, cy, half, rowH,
+                            Cfg().sharpAim ? TR("Меткость врагов: высокая", "Enemy aim: sharp")
+                                           : TR("Меткость врагов: обычная", "Enemy aim: normal")))
+                Cfg().sharpAim = !Cfg().sharpAim;
+            cy += rowH + 16 * s;
+            w::Checkbox("wanted", cx, cy + (rowH - lh * 0.8f) * 0.5f, TR("Общий розыск", "Shared wanted level"), Cfg().sharedWanted);
+            static const int kExtra[] = {0, 50, 100};
+            std::string extra = Cfg().extraEnemies ? Format(TR("Больше врагов: +%d%%", "More enemies: +%d%%"), Cfg().extraEnemies)
+                                                   : std::string(TR("Больше врагов: нет", "More enemies: off"));
+            if (int d = w::Selector("extra", cx + half + 20 * s, cy, half, rowH, extra))
+                Cfg().extraEnemies = step(kExtra, 3, Cfg().extraEnemies, d);
+            cy += rowH + 12 * s;
+            static const int kHealing[] = {0, 1, 2};
+            const char* healing = Cfg().noHealing == 2 ? TR("Лечение в миссиях: нет, и брони тоже", "Mission healing: none, no armour either")
+                                : Cfg().noHealing == 1 ? TR("Лечение в миссиях: нет", "Mission healing: none")
+                                                       : TR("Лечение в миссиях: как обычно", "Mission healing: as usual");
+            if (int d = w::Selector("healing", cx, cy, cw, rowH, healing)) Cfg().noHealing = step(kHealing, 3, Cfg().noHealing, d);
+            cy += rowH + 12 * s;
+            // with friendly fire: a teammate who steps into a burst aimed elsewhere; a fallen player waits for a revive
+            static const int kStray[] = {0, 25, 50, 100};
+            std::string stray = Cfg().strayDamage >= 100 ? std::string(TR("Шальные пули: полный урон", "Stray bullets: full damage"))
+                                : Cfg().strayDamage   ? Format(TR("Шальные пули: %d%% урона", "Stray bullets: %d%% damage"), Cfg().strayDamage)
+                                                      : std::string(TR("Шальные пули: без урона", "Stray bullets: no damage"));
+            if (int d = w::Selector("stray", cx, cy, half, rowH, stray)) Cfg().strayDamage = step(kStray, 4, Cfg().strayDamage, d);
+            static const int kDown[] = {0, 15, 30, 60};
+            std::string down = Cfg().downTime ? Format(TR("Ранен: %d с на помощь", "Downed: %d s to revive"), Cfg().downTime)
+                                              : std::string(TR("Ранен: нет", "Downed: off"));
+            if (int d = w::Selector("down", cx + half + 20 * s, cy, half, rowH, down)) Cfg().downTime = step(kDown, 4, Cfg().downTime, d);
+            cy += rowH + 16 * s;
         }
 
         // the main action: a big menu item in the middle, lit like the selected entry of the game's menus

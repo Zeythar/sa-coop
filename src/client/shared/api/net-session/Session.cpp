@@ -1,5 +1,7 @@
 #include "shared/api/net-session/Session.h"
 
+#include <algorithm>
+
 #include "common/config/version/Version.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
@@ -165,6 +167,16 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_sharedLife = w.sharedLife;
             m_partnerCheats = w.partnerCheats;
             m_phoneHost = w.phoneHost;
+            m_damageTaken = std::clamp((int)w.damageTaken, 50, 500);
+            m_missionLives = std::min((int)w.missionLives, 9);
+            m_noCheats = w.noCheats;
+            m_enemyHealth = std::clamp((int)w.enemyHealth, 100, 500);
+            m_sharpAim = w.sharpAim;
+            m_sharedWanted = w.sharedWanted;
+            m_extraEnemies = std::min((int)w.extraEnemies, 100);
+            m_noHealing = std::min((int)w.noHealing, 2);
+            m_strayDamage = std::min((int)w.strayDamage, 100);
+            m_downTime = std::min((int)w.downTime, 120);
             m_peers.clear();
             for (auto& p : w.players) m_peers[p.id] = PeerInfo{p.id, p.name, p.isHost, 0};
             m_state = State::Online;
@@ -183,6 +195,40 @@ void Session::HandleService(uint8_t id, Reader& r) {
                                   "Shared life is on: if a partner dies, the host's mission fails."));
             if (!m_partnerCheats && !IsHost())
                 chat.AddSystem(TR("Хост запретил напарникам чит-коды.", "The host turned cheat codes off for partners."));
+            if (m_damageTaken != 100)
+                chat.AddSystem(Format(TR("Сложный режим: вы получаете %d%% урона.", "Hard mode: you take %d%% damage."), m_damageTaken));
+            if (m_missionLives > 0 && !m_sharedLife)
+                chat.AddSystem(Format(TR("Сложный режим: жизней у команды на сюжетную миссию: %d.",
+                                         "Hard mode: the team has %d lives per story mission."),
+                                      m_missionLives));
+            if (m_noCheats) chat.AddSystem(TR("Сложный режим: чит-коды не работают ни у кого.", "Hard mode: cheat codes work for nobody."));
+            if (m_enemyHealth != 100 || m_sharpAim)
+                chat.AddSystem(Format(TR("Сложный режим: здоровье врагов миссий %d%%%s.", "Hard mode: mission enemies have %d%% health%s."),
+                                      m_enemyHealth, m_sharpAim ? TR(", они стреляют точнее", " and aim better") : ""));
+            if (m_extraEnemies > 0)
+                chat.AddSystem(Format(TR("Сложный режим: врагов в сюжетных миссиях на %d%% больше.",
+                                         "Hard mode: story missions have %d%% more enemies."),
+                                      m_extraEnemies));
+            if (m_friendlyFire && m_strayDamage < 100)
+                chat.AddSystem(m_strayDamage ? Format(TR("Шальная пуля по напарнику наносит %d%% урона.",
+                                                         "A stray bullet does %d%% damage to a teammate."),
+                                                      m_strayDamage)
+                                             : std::string(TR("Шальные пули не ранят напарников: урон только по тому, в кого целились.",
+                                                              "Stray bullets don't hurt teammates: only one you aimed at takes damage.")));
+            if (m_downTime > 0)
+                chat.AddSystem(Format(TR("Упавший в сюжетной миссии лежит %d с: напарник может его поднять.",
+                                         "A player who falls in a story mission is downed for %d s: a teammate can revive them."),
+                                      m_downTime));
+            if (m_noHealing > 0)
+                chat.AddSystem(m_noHealing > 1 ? TR("Сложный режим: в сюжетных миссиях нельзя лечиться и надевать броню.",
+                                                    "Hard mode: no healing and no armour during story missions.")
+                                               : TR("Сложный режим: в сюжетных миссиях нельзя лечиться.",
+                                                    "Hard mode: no healing during story missions."));
+            if (m_sharedWanted)
+                chat.AddSystem(TR("Сложный режим: новые звёзды розыска одного игрока получают все.",
+                                  "Hard mode: when one player gets wanted stars, everybody does."));
+            LOGI("Hard mode: damage taken %d%%, mission lives %d, no cheats %d, enemy health %d%%, sharp aim %d, shared wanted %d",
+                 m_damageTaken, m_missionLives, (int)m_noCheats, m_enemyHealth, (int)m_sharpAim, (int)m_sharedWanted);
             if (m_phoneHost) LOGI("The host plays on a phone");
             if (onOnline) onOnline();
             break;

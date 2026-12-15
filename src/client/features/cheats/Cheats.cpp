@@ -78,9 +78,11 @@ public:
 
     // The host turned its partners' cheat codes off (#118): the keys typed here are forgotten every frame before
     // CPad::DoCheats (CGame::Process) adds the new ones, and CCheat::AddToCheatString looks for a code only in 6 keys or
-    // more. The world cheats the host types still come here (G_CHEAT).
+    // more. The world cheats the host types still come here (G_CHEAT). Hard mode (Welcome::noCheats) forgets the host's
+    // keys the same way: nobody's codes work.
     void OnPreProcess() override {
-        if (Net().Online() && !Net().IsHost() && !Net().PartnerCheats()) memset((void*)kCheatString, 0, 30);
+        if (Net().Online() && (Net().NoCheats() || (!Net().IsHost() && !Net().PartnerCheats())))
+            memset((void*)kCheatString, 0, 30);
     }
 
     void OnInstallHooks() override {
@@ -88,7 +90,7 @@ public:
         Net().SetHandler(proto::G_CHEAT, [](uint8_t from, Reader& r) {
             int id = r.U8();
             bool on = r.U8() != 0;
-            if (!r.Ok() || !WorldCheat(id) || !core::IsPlayerReady() || !flow::InSharedWorld()) return;
+            if (!r.Ok() || !WorldCheat(id) || !core::IsPlayerReady() || !flow::InSharedWorld() || Net().NoCheats()) return;
             // a partner whose game types cheats all the same (the ban is its own game's to keep): not here
             if (from != Net().HostId() && !Net().PartnerCheats()) return;
             CPlayerPed* me = FindPlayerPed(0);

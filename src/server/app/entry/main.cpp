@@ -54,6 +54,26 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Поставьте 0, чтобы у напарников не работали чит-коды.\r\n"
         "partner_cheats = 1\r\n"
+        "; Сложный режим. Урон, который получают игроки, в процентах (100 как в игре). / Hard mode: damage players take, %.\r\n"
+        "damage_taken = 100\r\n"
+        "; Жизни команды на сюжетную миссию, 0 без ограничения. / The team's lives per story mission, 0 = unlimited.\r\n"
+        "mission_lives = 0\r\n"
+        "; Поставьте 1, чтобы чит-коды не работали ни у кого, и у хоста тоже. / 1: no cheat codes for anybody.\r\n"
+        "no_cheats = 0\r\n"
+        "; Здоровье врагов сюжетных миссий в процентах. / Story-mission enemies' health, %.\r\n"
+        "enemy_health = 100\r\n"
+        "; 1: враги миссий стреляют точнее. / 1: mission enemies aim better.\r\n"
+        "sharp_aim = 0\r\n"
+        "; 1: новые звёзды розыска одного игрока получают все. / 1: a player's new wanted stars reach everybody.\r\n"
+        "shared_wanted = 0\r\n"
+        "; Больше врагов в сюжетных миссиях, в процентах: 0, 50 или 100. / More mission enemies, %: 0, 50 or 100.\r\n"
+        "extra_enemies = 0\r\n"
+        "; Без лечения в сюжетных миссиях: 0 нет, 1 здоровье, 2 здоровье и броня. / No healing in story missions: 0 off, 1 health, 2 health and armour.\r\n"
+        "no_healing = 0\r\n"
+        "; С уроном по напарнику: доля урона от шальной пули (напарник шагнул под очередь по другой цели), %. / With friendly fire: a stray bullet's share of damage on a teammate, %.\r\n"
+        "stray_damage = 0\r\n"
+        "; Секунд, которые упавший в сюжетной миссии лежит, ожидая помощи (0 нет). / Seconds a player fallen in a story mission lies downed for a revive (0 off).\r\n"
+        "down_time = 30\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
         "; Ретранслятор на случай, если друг не может подключиться по коду.\r\n"
@@ -152,6 +172,16 @@ int wmain(int argc, wchar_t** argv) {
     cfg.partnerTeleport = ini.GetBool("server", "partner_teleport", true);
     cfg.sharedLife = ini.GetBool("server", "shared_life", false);
     cfg.partnerCheats = ini.GetBool("server", "partner_cheats", true);
+    cfg.damageTaken = ini.GetInt("server", "damage_taken", 100);
+    cfg.missionLives = ini.GetInt("server", "mission_lives", 0);
+    cfg.noCheats = ini.GetBool("server", "no_cheats", false);
+    cfg.enemyHealth = ini.GetInt("server", "enemy_health", 100);
+    cfg.sharpAim = ini.GetBool("server", "sharp_aim", false);
+    cfg.sharedWanted = ini.GetBool("server", "shared_wanted", false);
+    cfg.extraEnemies = ini.GetInt("server", "extra_enemies", 0);
+    cfg.noHealing = ini.GetInt("server", "no_healing", 0);
+    cfg.strayDamage = ini.GetInt("server", "stray_damage", 0);
+    cfg.downTime = ini.GetInt("server", "down_time", 30);
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
     cfg.dataDir = dataDir;
@@ -171,6 +201,16 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--partner-teleport") cfg.partnerTeleport = next() == "1";
         else if (a == L"--shared-life") cfg.sharedLife = next() == "1";
         else if (a == L"--partner-cheats") cfg.partnerCheats = next() == "1";
+        else if (a == L"--damage-taken") cfg.damageTaken = atoi(next().c_str());
+        else if (a == L"--mission-lives") cfg.missionLives = atoi(next().c_str());
+        else if (a == L"--no-cheats") cfg.noCheats = next() == "1";
+        else if (a == L"--enemy-health") cfg.enemyHealth = atoi(next().c_str());
+        else if (a == L"--sharp-aim") cfg.sharpAim = next() == "1";
+        else if (a == L"--shared-wanted") cfg.sharedWanted = next() == "1";
+        else if (a == L"--extra-enemies") cfg.extraEnemies = atoi(next().c_str());
+        else if (a == L"--no-healing") cfg.noHealing = atoi(next().c_str());
+        else if (a == L"--stray-damage") cfg.strayDamage = atoi(next().c_str());
+        else if (a == L"--down-time") cfg.downTime = atoi(next().c_str());
         else if (a == L"--config" || a == L"--data") ++i;
     }
 

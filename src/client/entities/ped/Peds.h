@@ -31,6 +31,7 @@ struct PedSyncState {
     uint8_t extra = 0;         // X_*
     enum : uint8_t {
         X_WAVE = 1,  // a gang war's attacker (CPed::bPartOfAttackWave): on the radar
+        X_TOUGH = 2,  // hard mode: a story-mission enemy its owner made tougher (its copy aims as well)
     };
 
     enum : uint8_t {

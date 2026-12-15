@@ -36,6 +36,8 @@
 #include "entities/skin/SceneVoice.h"
 #include "entities/skin/StoryVoice.h"
 #include "entities/vehicle/Vehicles.h"
+#include "features/anims/Emotes.h"
+#include "features/hard-mode/HardMode.h"
 #include "features/story/contest/Contest.h"
 #include "features/story/courier/Courier.h"
 #include "features/story/cutscene-partner/ScenePartner.h"
@@ -53,6 +55,7 @@
 #include "shared/lib/memory/Memory.h"
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/input/Input.h"
+#include "shared/ui/renderer/Renderer.h"
 
 // the call of each script command's handler in CRunningScript::Process goes through here (see Missions::OnInstallHooks)
 extern "C" void CoopScriptCommandStub();
@@ -1413,17 +1416,65 @@ void GunnerUpdate() {
 // host's own would. FAIL_CURRENT_MISSION alone brings the mission back from its main part to its cleanup with no
 // "mission failed"; the death-arrest flag (CRunningScript +0xD4, read by HAS_DEATHARREST_BEEN_EXECUTED) sends it through
 // its failed part first, as a death does.
+//
+// Hard mode's "lives" (the host's choice, Welcome::missionLives): the team has so many lives in a story mission. Every
+// death of a player in it costs one, and the one that costs the last fails the mission as shared life does; before that
+// the dead get up beside a partner as without shared life. Counted by the host, from the mission's start.
+int g_livesLost = 0;
+bool g_outOfLives = false;  // the host's own death took the last life: it lies dead as the game has it, the mission fails
+
+std::string LifeName(uint8_t id) { return id == Net().MyId() ? Cfg().nickname : Net().PeerName(id); }
+
+void LivesSay(uint8_t who, int left, int total) {
+    std::string name = LifeName(who);
+    ui::TheChat().AddSystem(
+        left > 0 ? Format(TR("%s погиб. Жизней у команды осталось: %d из %d.", "%s died. The team has %d of %d lives left."),
+                          name.c_str(), left, total)
+                 : Format(TR("%s погиб. Жизней больше нет: миссия провалена.", "%s died. No lives left: mission failed."),
+                          name.c_str()));
+}
+
+void ResetLives() {
+    g_livesLost = 0;
+    g_outOfLives = false;
+}
+
+// One death costs a life: true while the team has some left (always, with lives unlimited). Told to everybody.
+bool LoseLife(uint8_t who) {
+    int total = Net().MissionLives();
+    if (total <= 0) return true;
+    int left = std::max(0, total - ++g_livesLost);
+    LivesSay(who, left, total);
+    Writer w(proto::G_LIVES);
+    w.U8(who);
+    w.U8((uint8_t)left);
+    w.U8((uint8_t)total);
+    Net().Send(proto::CH_RELIABLE, w);
+    LOGI("Lives: player %d died, %d of %d left", who, left, total);
+    return left > 0;
+}
+
+void HandleLives(uint8_t from, Reader& r) {
+    uint8_t who = r.U8(), left = r.U8(), total = r.U8();
+    if (!r.Ok() || from != Net().HostId() || Net().IsHost()) return;
+    LivesSay(who, left, total);
+}
+
 std::map<uint8_t, bool> g_deadBefore;
 void SharedLifeUpdate() {
     for (auto& [id, rp] : Players::Instance().All()) {
-        bool dead = rp.hasState && (rp.state.flags & OnFootState::F_DEAD);
+        // downed (hard mode): no death until it bleeds out
+        bool dead = rp.hasState && (rp.state.flags & OnFootState::F_DEAD) && !(rp.state.flags2 & OnFootState::F2_DOWNED);
         bool was = std::exchange(g_deadBefore[id], dead);
-        void* s = dead && !was && Net().SharedLife() && HostOnMission() ? FindMissionScript() : nullptr;
+        bool counted = Net().SharedLife() || Net().MissionLives() > 0;
+        void* s = dead && !was && counted && HostOnMission() ? FindMissionScript() : nullptr;
         if (!s || !StoryMission(s)) continue;
+        if (!Net().SharedLife() && LoseLife(id)) continue;  // a life lost, more left: the partner gets up by the host
         Field<uint8_t>(s, 0xD4) = 1;  // m_DoneDeathArrest
         Cmd(0x045C).Run();            // FAIL_CURRENT_MISSION
-        ui::TheChat().AddSystem(Format(TR("Игрок %s погиб: миссия провалена.", "%s died: mission failed."), Net().PeerName(id).c_str()));
-        LOGI("Shared life: player %d died, %.8s fails", id, Field<char[8]>(s, 0x08));
+        if (Net().SharedLife())
+            ui::TheChat().AddSystem(Format(TR("Игрок %s погиб: миссия провалена.", "%s died: mission failed."), Net().PeerName(id).c_str()));
+        LOGI("%s: player %d died, %.8s fails", Net().SharedLife() ? "Shared life" : "Lives", id, Field<char[8]>(s, 0x08));
     }
 }
 
@@ -1448,7 +1499,8 @@ const RemotePlayer* LivingPartner(uint8_t prefer) {
     const RemotePlayer* best = nullptr;
     float bestD = 0.0f;
     for (auto& [id, rp] : Players::Instance().All()) {
-        if (!rp.ped || !rp.hasState || (rp.state.flags & OnFootState::F_DEAD)) continue;
+        // downed (hard mode): no partner to get up beside
+        if (!rp.ped || !rp.hasState || (rp.state.flags & OnFootState::F_DEAD) || (rp.state.flags2 & OnFootState::F2_DOWNED)) continue;
         if (id == prefer) return &rp;
         float d = !me ? 0.0f : (rp.state.pos - me->GetPosition()).Length() + (rp.state.area != me->AreaCode() ? 1e6f : 0.0f);
         if (!best || d < bestD) best = &rp, bestD = d;
@@ -1456,11 +1508,22 @@ const RemotePlayer* LivingPartner(uint8_t prefer) {
     return best;
 }
 
+bool DownHolds();  // below
+void HuntAgain(CPlayerPed* me);
+
 using KillPlayerFn = void(__fastcall*)(void*, void*);
 KillPlayerFn g_origKillPlayer = nullptr;
 void __fastcall HookKillPlayer(void* info, void* edx) {
+    if (info == &PlayerInfos()[0] && DownHolds()) return;  // hard mode: downed, a teammate may revive him
     void* s = info == &PlayerInfos()[0] && Net().Online() && Net().IsHost() && !Net().SharedLife() ? FindMissionScript() : nullptr;
-    if (const RemotePlayer* rp = s && StoryMission(s) ? LivingPartner(g_down.by) : nullptr) {
+    const RemotePlayer* rp = s && StoryMission(s) && !g_outOfLives ? LivingPartner(g_down.by) : nullptr;
+    // hard mode's lives: getting up beside the partner costs one (once a fall: the game calls this every frame he lies
+    // dead), and without one left he stays down as the game has it, failing the mission
+    if (rp && !g_down.on && !LoseLife(Net().MyId())) {
+        g_outOfLives = true;
+        rp = nullptr;
+    }
+    if (rp) {
         if (!g_down.on) {
             g_down = {true, rp->id, NowMs(), 0};
             ui::TheChat().AddSystem(TR("Вы погибли. Сейчас вы встанете рядом с напарником.", "You died. You will get up next to your partner."));
@@ -1500,7 +1563,8 @@ void Revive(CPlayerPed* me, const RemotePlayer& rp) {
         me->Vehicle() = nullptr;
         me->PedFlags() &= ~0x100u;  // bInVehicle
     }
-    me->Health() = (float)PlayerInfos()[0].maxHealth;
+    me->Health() = std::max(1.0f, PlayerInfos()[0].maxHealth * hard::kReviveHealth);  // hard mode: half of it
+    hard::HealthSet();  // a revive is no healing
     Field<int32_t>(me, 0x750) = 0;                   // CPed::m_nDeathTimeMS
     me->Flags() = (me->Flags() | 0x80u) & ~0x800u;  // bIsVisible, not bRemoveFromWorld
     if (me->PedFlags() & 0x8000u) {                  // a katana took the head (as HookRestorePlayer)
@@ -1528,7 +1592,7 @@ std::vector<int> g_hunters;  // ped handles
 void NoteHunters(CPlayerPed* me) {
     static uint64_t at = 0;
     // falling or down: the list of his last moment stays (the game calls KillPlayer only once he lies dead)
-    if (g_down.on || !me || me->Health() <= 0.0f || NowMs() - at < 250) return;
+    if (g_down.on || !me || me->Health() <= 0.0f || hard::LocalDowned() || NowMs() - at < 250) return;
     at = NowMs();
     g_hunters.clear();
     void* s = !Net().SharedLife() && !Net().Peers().empty() ? FindMissionScript() : nullptr;
@@ -1584,6 +1648,422 @@ void HostDownUpdate() {
     HuntAgain(me);
     Fade(0.5f, 1);
     g_down = {};
+}
+
+// Hard mode's downed state (the host's choice, Welcome::downTime). A player who falls on foot in the host's story mission
+// does not die at once: he lies downed for downTime seconds, and a teammate who holds the enter-car key beside him
+// (kReviveMs) gets him up where he lies, at half health, with no life lost. Out of time, the death goes on as before:
+// it costs a life, and the fallen get up beside a partner (or the mission fails). Nobody left standing to come: at once.
+// Each game decides its own player's fall: KillPlayer (called by CGameLogic::Update every frame its player lies dead while
+// PLAYING, which re-arms the 3 s to the hospital each time) is held back while downed, as the host's get-up does above.
+// The downed game counts the time and the revive and tells the others (G_DOWN), the reviver says it holds the key
+// (G_REVIVE), and the state's F2_DOWNED keeps the death out of the lives and shared life until it is one.
+// Once on the ground (out of the water) he sits up wounded: alive again at 1 HP, proof against everything, his weapon put
+// away, his moves muted, playing the restpose pack's "Sit with the legs stretched" (kDownPose, the other games see it as
+// any script animation of ours). Enemies after him go for a player still standing (SpareDowned). Revived, he gets up with
+// the pose's own "out"; bled out, he dies there and the death goes on.
+constexpr float kReviveMs = 3000.0f;  // the key held this long beside a downed teammate gets him up
+constexpr float kReviveRange = 2.0f;  // m from the downed player's body
+constexpr uint16_t kDownPose = 624;   // anims::Emote "Rest04": SUNBATHE-style sit with the legs stretched
+constexpr uint64_t kLieMs = 2500;     // the fall's longest before he sits up anyway
+struct Downed {
+    bool on = false;
+    bool bledOut = false;  // its time ran out: the game's death goes on (until our player is alive again)
+    bool sitting = false;  // up from the fall, wounded, in the pose
+    uint64_t fellMs = 0;
+    uint64_t poseMs = 0;   // the pose last asked for
+    int weapon = 0;        // in hand at the sit, back after it
+    uint64_t lastMs = 0;
+    float leftMs = 0.0f;      // to bleed out
+    float progressMs = 0.0f;  // of the revive
+    uint8_t reviver = 0xFF;
+    uint64_t reviverMs = 0;  // its last G_REVIVE
+    uint64_t sentMs = 0;
+    uint64_t aloneMs = 0;  // nobody standing since
+} g_downed;
+struct OtherDown {
+    float leftMs = 0.0f;
+    float progress = 0.0f;  // 0-1
+    uint8_t reviver = 0xFF;
+    uint64_t atMs = 0;
+};
+std::map<uint8_t, OtherDown> g_othersDown;  // teammates downed, as their games tell
+uint8_t g_reviveNear = 0xFF;                // the downed teammate we stand beside
+bool g_reviveHeld = false;
+uint64_t g_reviveHeldSince = 0, g_reviveSentMs = 0;
+
+bool DownContext() {
+    if (!Net().Online() || Net().DownTime() <= 0 || Net().Peers().empty()) return false;
+    if (Net().IsHost()) {
+        void* s = FindMissionScript();
+        return s && StoryMission(s);
+    }
+    return HostMissionRecent(0);
+}
+
+bool Standing(const RemotePlayer& rp) {
+    return rp.ped && rp.hasState && !(rp.state.flags & OnFootState::F_DEAD) && !(rp.state.flags2 & OnFootState::F2_DOWNED);
+}
+bool AnyTeammateUp() {
+    for (auto& [id, rp] : Players::Instance().All())
+        if (Standing(rp)) return true;
+    return false;
+}
+
+void SendDown() {
+    Writer w(proto::G_DOWN);
+    w.U8(g_downed.on ? 1 : 0);
+    w.U16((uint16_t)std::clamp(g_downed.leftMs / 100.0f, 0.0f, 65535.0f));
+    w.U8((uint8_t)std::clamp(g_downed.progressMs * 255.0f / kReviveMs, 0.0f, 255.0f));
+    w.U8(g_downed.reviver);
+    Net().Send(proto::CH_RELIABLE, w);
+    g_downed.sentMs = NowMs();
+}
+
+// our player falls (from the first frame of the fall: the death is told to the others before he lies still, KillPlayer)
+// and goes down rather than dies
+bool CanGoDown(CPlayerPed* me) {
+    return me && me->Health() <= 0.0f && !g_downed.bledOut && !me->InVehicle() && !g_outOfLives && DownContext() &&
+           AnyTeammateUp();
+}
+void StartDown() {
+    g_downed = {};
+    g_downed.on = true;
+    g_downed.lastMs = g_downed.fellMs = NowMs();
+    g_downed.leftMs = Net().DownTime() * 1000.0f;
+    SendDown();
+    ui::TheChat().AddSystem(Format(TR("Вы ранены! У напарников %d с, чтобы поднять вас.", "You're down! Your teammates have %d s to revive you."),
+                                   Net().DownTime()));
+    LOGI("Downed in the mission: %d s for a revive", Net().DownTime());
+}
+
+// HookKillPlayer, our player lying dead: true holds the death back (downed)
+bool DownHolds() {
+    if (g_downed.on) return true;
+    if (!CanGoDown(FindPlayerPed(0))) return false;
+    StartDown();
+    return true;
+}
+
+void LeaveSit(CPlayerPed* me, bool gettingUp);  // below
+
+void BleedOut(const char* why) {
+    if (CPlayerPed* me = FindPlayerPed(0); me && g_downed.sitting) {  // dies where he sits
+        LeaveSit(me, false);
+        if (me->Health() > 0.0f) {
+            me->Health() = 0.0f;
+            Cmd(0x05BE).I(GetPedRef(me)).Run();  // TASK_DIE
+        }
+    }
+    g_downed.sitting = false;
+    g_downed.on = false;
+    g_downed.bledOut = true;
+    g_downed.reviver = 0xFF;
+    g_downed.leftMs = g_downed.progressMs = 0.0f;
+    SendDown();
+    ui::TheChat().AddSystem(TR("Вас не успели поднять.", "Nobody revived you in time."));
+    LOGI("Downed: %s, the death goes on", why);
+}
+
+// alive again where he lies, as Revive does it beside a partner: up (a revive) or sitting wounded at 1 HP
+void StandUpHere(CPlayerPed* me, float health) {
+    CVector at = me->GetPosition();
+    bool found = false;
+    float z = Call<0x5696C0, float>(at.x, at.y, at.z + 1.0f, &found, (CEntity**)nullptr);  // CWorld::FindGroundZFor3DCoord
+    me->Health() = std::max(1.0f, health);
+    hard::HealthSet();  // a revive is no healing
+    Field<int32_t>(me, 0x750) = 0;                   // CPed::m_nDeathTimeMS
+    me->Flags() = (me->Flags() | 0x80u) & ~0x800u;  // bIsVisible, not bRemoveFromWorld
+    if (me->PedFlags() & 0x8000u) {                  // a katana took the head
+        me->PedFlags() &= ~0x8000u;
+        Field<int8_t>(me, 0x754) = -1;
+    }
+    CallMethod<0x60CD20>(me, false);  // CPlayerPed::SetInitialState
+    CallMethod<0x5DED50>(me);         // CPed::RestartNonPartialAnims
+    Cmd(0x00A1).I(GetPedRef(me)).F(at.x).F(at.y).F(found && std::fabs(z - at.z) < 3.0f ? z : at.z).Run();  // SET_CHAR_COORDINATES
+    Cmd(0x02EB).Run();  // RESTORE_CAMERA_JUMPCUT
+    Cmd(0x0373).Run();  // SET_CAMERA_BEHIND_PLAYER
+    Call<0x589070>();   // CHud::ResetWastedText
+    Ref<int32_t>(0x96A8B0) = 0;  // CGameLogic::GameState: PLAYING
+    Ref<int32_t>(0x96A8AC) = 0;  // CGameLogic::TimeOfLastEvent
+}
+
+void Proofs(CPlayerPed* me, bool on) {
+    Cmd(0x02AB).I(GetPedRef(me)).I(on).I(on).I(on).I(on).I(on).Run();  // SET_CHAR_PROOFS: bullet, fire, blast, collision, melee
+}
+
+void SitUp(CPlayerPed* me) {
+    StandUpHere(me, 1.0f);
+    g_downed.weapon = me->ActiveWeapon().type;
+    if (g_downed.weapon) Cmd(0x01B9).I(GetPedRef(me)).I(0).Run();  // SET_CURRENT_CHAR_WEAPON: the fists
+    Proofs(me, true);
+    g_downed.sitting = true;
+    g_downed.poseMs = NowMs();
+    anims::PlayPose(kDownPose);
+    LOGI("Downed: sitting up wounded");
+}
+
+// out of the pose: getting up with its "out" (a revive), or at once (a death)
+void LeaveSit(CPlayerPed* me, bool gettingUp) {
+    if (!g_downed.sitting) return;
+    g_downed.sitting = false;
+    anims::StopPose(kDownPose, !gettingUp);
+    Proofs(me, false);
+    if (g_downed.weapon) Cmd(0x01B9).I(GetPedRef(me)).I(g_downed.weapon).Run();
+}
+
+void ReviveHere(CPlayerPed* me) {
+    float health = PlayerInfos()[0].maxHealth * hard::kReviveHealth;
+    if (g_downed.sitting) {
+        LeaveSit(me, true);
+        me->Health() = std::max(1.0f, health);
+        hard::HealthSet();
+    } else {
+        StandUpHere(me, health);  // still lying (in the water)
+    }
+    if (Net().IsHost()) HuntAgain(me);
+}
+
+// the moves of a wounded player go nowhere: the pose stays (the game's pad is read before CGame::Process)
+void MuteDownedPad() {
+    CControllerState& s = GetPad(0)->NewState;
+    s.LeftStickX = s.LeftStickY = 0;
+    s.ButtonCross = s.ButtonSquare = s.ButtonTriangle = s.ButtonCircle = 0;
+    s.RightShoulder1 = s.LeftShoulder1 = s.ShockButtonL = 0;
+}
+
+// Enemies with a kill task on a downed player (ours or a teammate's copy here) go for the nearest one standing: a downed
+// player is no target, and a body proof against bullets drew the whole mission's fire. Only the peds this game runs.
+void SpareDowned() {
+    static uint64_t at = 0;
+    if (NowMs() - at < 250) return;
+    at = NowMs();
+    CPlayerPed* me = FindPlayerPed(0);
+    std::vector<CPed*> down, up;
+    if (me && hard::LocalDowned()) down.push_back(me);
+    else if (me && me->Health() > 0.0f) up.push_back(me);
+    for (auto& [id, rp] : Players::Instance().All()) {
+        if (rp.ped && rp.hasState && (rp.state.flags2 & OnFootState::F2_DOWNED)) down.push_back(rp.ped);
+        else if (Standing(rp)) up.push_back(rp.ped);
+    }
+    if (down.empty() || up.empty()) return;
+    CPoolHeader* pool = PedPool();
+    int moved = 0;
+    for (int i = 0; pool && i < pool->size; ++i) {
+        auto* p = (CPed*)(pool->objects + (size_t)i * kPedPoolElemSize);
+        if (pool->byteMap[i] < 0 || p->IsPlayer() || !p->Intelligence() || p->Health() <= 0.0f || p->InVehicle()) continue;
+        if (NetPed* np = Peds::Instance().Find(p); np && np->owner != Net().MyId()) continue;  // a copy: its owner's tasks
+        void* kill = CallMethod<0x681740, void*>((uint8_t*)p->Intelligence() + 4, 1000);  // FindActiveTaskByType
+        CPed* target = kill ? Field<CPed*>(kill, 0x10) : nullptr;
+        if (!target || std::find(down.begin(), down.end(), target) == down.end()) continue;
+        CPed* best = nullptr;
+        float bestD = 0.0f;
+        for (CPed* u : up)
+            if (float d = (u->GetPosition() - p->GetPosition()).Length(); !best || d < bestD) best = u, bestD = d;
+        Cmd(0x05E2).I(GetPedRef(p)).I(GetPedRef(best)).Run();  // TASK_KILL_CHAR_ON_FOOT
+        ++moved;
+    }
+    if (moved) LOGD("Downed: %d enemies after a downed player go for one standing", moved);
+}
+
+// beside a downed teammate: the enter-car key held says so to its game
+void ReviverUpdate(CPlayerPed* me, uint64_t now) {
+    for (auto it = g_othersDown.begin(); it != g_othersDown.end();)  // a game gone quiet
+        it = now - it->second.atMs > 3000 ? g_othersDown.erase(it) : std::next(it);
+    g_reviveNear = 0xFF;
+    if (!g_downed.on && me && me->Health() > 0.0f && !me->InVehicle()) {
+        float best = kReviveRange;
+        for (auto& [id, d] : g_othersDown) {
+            RemotePlayer* rp = Players::Instance().Get(id);
+            if (!rp || !rp->ped || rp->ped->AreaCode() != me->AreaCode()) continue;
+            float dist = (rp->ped->GetPosition() - me->GetPosition()).Length();
+            if (dist < best) best = dist, g_reviveNear = id;
+        }
+    }
+    const CPad* pad = GetPad(0);
+    bool held = g_reviveNear != 0xFF && pad->NewState.ButtonTriangle && pad->DisablePlayerControls == 0 && !game::MenuActive();
+    if (held && !g_reviveHeld) g_reviveHeldSince = now;
+    g_reviveHeld = held;
+    if (held && now - g_reviveSentMs >= 150) {
+        Writer w(proto::G_REVIVE);
+        w.U8(g_reviveNear);
+        Net().Send(proto::CH_RELIABLE, w);
+        g_reviveSentMs = now;
+    }
+}
+
+void DownUpdate() {
+    CPlayerPed* me = FindPlayerPed(0);
+    uint64_t now = NowMs();
+    ReviverUpdate(me, now);
+    SpareDowned();
+    if (!g_downed.on) {
+        if (g_downed.bledOut && me && me->Health() > 0.0f) g_downed.bledOut = false;  // alive again: the next fall is one
+        if (CanGoDown(me)) StartDown();
+        return;
+    }
+    float dt = (float)std::min<uint64_t>(now - g_downed.lastMs, 250);
+    g_downed.lastMs = now;
+    if (!g_downed.sitting) {
+        if (!me || me->Health() > 0.0f) {  // up by other means (a script's health, a reload)
+            g_downed = {};
+            SendDown();
+            LOGI("Downed: up by other means");
+            return;
+        }
+        // on the ground (the game's dead state, or the fall's time gone), out of the water: he sits up
+        bool down = Field<int32_t>(me, 0x530) == 0x37 || now - g_downed.fellMs > kLieMs;  // PEDSTATE_DEAD
+        if (down && !(me->PhysicalFlags() & 0x100) && DownContext()) SitUp(me);  // not bSubmergedInWater
+    } else if (!me || me->Health() <= 0.0f) {  // dead anyway (a script, the water)
+        if (me) LeaveSit(me, false);
+        return BleedOut("died while down");
+    } else if (now - g_downed.poseMs > 500) {
+        g_downed.poseMs = now;
+        anims::PlayPose(kDownPose);  // again, if something ended it
+    }
+    if (!DownContext()) {
+        if (!g_downed.sitting) return BleedOut("the mission is over");  // still lying: the death goes on
+        ReviveHere(me);  // sitting, alive: the mission's end gets him up
+        g_downed.on = false;
+        g_downed.reviver = 0xFF;
+        SendDown();
+        g_downed = {};
+        ui::TheChat().AddSystem(TR("Миссия закончилась: вы встаёте.", "The mission is over: you get back up."));
+        LOGI("Downed: the mission is over, up again");
+        return;
+    }
+    RemotePlayer* rp = g_downed.reviver != 0xFF ? Players::Instance().Get(g_downed.reviver) : nullptr;
+    bool held = rp && Standing(*rp) && now - g_downed.reviverMs < 400 &&
+                (rp->ped->GetPosition() - me->GetPosition()).Length() < kReviveRange + 1.5f;
+    if (held) {
+        g_downed.progressMs += dt;  // the time stands while a teammate works on him
+    } else {
+        if (g_downed.reviver != 0xFF) {
+            g_downed.reviver = 0xFF;
+            g_downed.progressMs = 0.0f;
+            SendDown();
+        }
+        g_downed.leftMs -= dt;
+    }
+    if (g_downed.progressMs >= kReviveMs) {
+        uint8_t by = g_downed.reviver;
+        ReviveHere(me);
+        g_downed.on = false;
+        SendDown();  // with the reviver: the others tell who did it
+        g_downed = {};
+        ui::TheChat().AddSystem(Format(TR("%s поднял вас.", "%s revived you."), Net().PeerName(by).c_str()));
+        LOGI("Downed: revived by player %d", by);
+        return;
+    }
+    if (!AnyTeammateUp()) {
+        if (!g_downed.aloneMs) g_downed.aloneMs = now;
+        if (now - g_downed.aloneMs > 1500) return BleedOut("nobody is left standing to revive");
+    } else {
+        g_downed.aloneMs = 0;
+    }
+    if (g_downed.leftMs <= 0.0f) return BleedOut("bled out");
+    if (now - g_downed.sentMs >= 250) SendDown();
+}
+
+void HandleDown(uint8_t from, Reader& r) {
+    uint8_t on = r.U8();
+    uint16_t left = r.U16();
+    uint8_t progress = r.U8(), by = r.U8();
+    if (!r.Ok() || from == Net().MyId()) return;
+    auto it = g_othersDown.find(from);
+    if (on) {
+        if (it == g_othersDown.end())
+            ui::TheChat().AddSystem(Format(TR("%s ранен! Подойдите и удерживайте F, чтобы поднять его (%d с).",
+                                              "%s is down! Go to them and hold F to revive (%d s)."),
+                                           Net().PeerName(from).c_str(), (left + 9) / 10));
+        g_othersDown[from] = OtherDown{left * 100.0f, progress / 255.0f, by, NowMs()};
+        return;
+    }
+    if (it == g_othersDown.end()) return;
+    g_othersDown.erase(it);
+    if (by == Net().MyId())
+        ui::TheChat().AddSystem(Format(TR("Вы подняли %s.", "You revived %s."), Net().PeerName(from).c_str()));
+    else if (by != 0xFF)
+        ui::TheChat().AddSystem(Format(TR("%s поднял %s.", "%s revived %s."), Net().PeerName(by).c_str(), Net().PeerName(from).c_str()));
+}
+
+void HandleRevive(uint8_t from, Reader& r) {
+    uint8_t target = r.U8();
+    if (!r.Ok() || target != Net().MyId() || !g_downed.on) return;
+    uint64_t now = NowMs();
+    if (g_downed.reviver != from) {
+        if (g_downed.reviver != 0xFF && now - g_downed.reviverMs < 400) return;  // one at a time
+        g_downed.reviver = from;
+        g_downed.progressMs = 0.0f;
+        SendDown();
+    }
+    g_downed.reviverMs = now;
+}
+
+void DownReset() {
+    if (CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr; me && g_downed.sitting) {
+        LeaveSit(me, true);  // the session or the world goes: up, at the health he has
+        LOGI("Downed: the session ended, up again");
+    }
+    g_downed = {};
+    g_othersDown.clear();
+    g_reviveNear = 0xFF;
+    g_reviveHeld = false;
+}
+
+// a bar: its back, the filled share, a thin frame
+void DownBar(float x, float y, float w, float h, float share, uint32_t colour) {
+    auto& g = ui::Gfx();
+    float t = std::max(1.0f, g.Scale());
+    g.Rect(x, y, w, h, 0xC0000000);
+    g.Rect(x, y, w * std::clamp(share, 0.0f, 1.0f), h, colour);
+    g.RectOutline(x, y, w, h, 0xFF000000, t);
+}
+
+void DownRender() {
+    if (!Net().Online() || cam::WideScreenOn() || (!g_downed.on && g_othersDown.empty())) return;
+    auto& g = ui::Gfx();
+    float s = g.Scale(), cx = g.Width() * 0.5f;
+    uint64_t now = NowMs();
+    float total = std::max(1, Net().DownTime()) * 1000.0f;
+    constexpr uint32_t kBleed = 0xFFC8282D, kRevive = 0xFF5FA04E;
+    if (g_downed.on) {  // ours: the time left, or the revive going on
+        float w = 460 * s, h = 16 * s, y = g.Height() * 0.68f;
+        g.Text(ui::FONT_BIG, cx, y - g.LineHeight(ui::FONT_BIG) - 34 * s, TR("РАНЕН", "DOWNED"), kBleed, ui::TEXT_CENTER | ui::TEXT_SHADOW);
+        bool reviving = g_downed.reviver != 0xFF && g_downed.progressMs > 0.0f;
+        std::string line = reviving ? Format(TR("%s поднимает вас...", "%s is reviving you..."), Net().PeerName(g_downed.reviver).c_str())
+                                    : Format(TR("Истекаете кровью: %d с. Напарник может вас поднять.",
+                                                "Bleeding out: %d s. A teammate can revive you."),
+                                             (int)std::ceil(std::max(0.0f, g_downed.leftMs) / 1000.0f));
+        g.Text(ui::FONT_NORMAL, cx, y - g.LineHeight(ui::FONT_NORMAL) - 8 * s, line, 0xFFFFFFFF, ui::TEXT_CENTER | ui::TEXT_OUTLINE);
+        DownBar(cx - w / 2, y, w, h, g_downed.leftMs / total, kBleed);
+        if (reviving) DownBar(cx - w / 2, y + h + 6 * s, w, h * 0.6f, g_downed.progressMs / kReviveMs, kRevive);
+    }
+    for (auto& [id, d] : g_othersDown) {  // over each downed teammate: its time, and its revive
+        float sx, sy, alpha;
+        if (!Players::Instance().ScreenAnchor(id, sx, sy, alpha)) continue;
+        bool reviving = d.reviver != 0xFF && d.progress > 0.0f;
+        float left = d.leftMs - (reviving ? 0.0f : (float)(now - d.atMs));  // ticks on between its game's words
+        float w = 96 * s, h = 8 * s, y = sy + 16 * s;
+        DownBar(sx - w / 2, y, w, h, left / total, ui::WithAlpha(kBleed, alpha));
+        if (reviving) DownBar(sx - w / 2, y + h + 3 * s, w, h * 0.7f, d.progress, ui::WithAlpha(kRevive, alpha));
+        g.Text(ui::FONT_SMALL, sx, y + h * 2 + 6 * s,
+               Format(TR("РАНЕН %d с", "DOWN %d s"), (int)std::ceil(std::max(0.0f, left) / 1000.0f)),
+               ui::WithAlpha(kBleed, alpha), ui::TEXT_CENTER | ui::TEXT_OUTLINE);
+    }
+    if (g_reviveNear != 0xFF) {  // beside one: how, or how far along
+        float w = 340 * s, h = 12 * s, y = g.Height() * 0.6f;
+        std::string name = Net().PeerName(g_reviveNear);
+        if (g_reviveHeld) {
+            g.Text(ui::FONT_NORMAL, cx, y - g.LineHeight(ui::FONT_NORMAL) - 6 * s, Format(TR("Поднимаете %s...", "Reviving %s..."), name.c_str()),
+                   0xFFFFFFFF, ui::TEXT_CENTER | ui::TEXT_OUTLINE);
+            DownBar(cx - w / 2, y, w, h, (float)(now - g_reviveHeldSince) / kReviveMs, kRevive);
+        } else {
+            g.Text(ui::FONT_NORMAL, cx, y - g.LineHeight(ui::FONT_NORMAL) - 6 * s,
+                   Format(TR("Удерживайте F, чтобы поднять %s", "Hold F to revive %s"), name.c_str()), 0xFFFFFFFF,
+                   ui::TEXT_CENTER | ui::TEXT_OUTLINE);
+        }
+    }
 }
 
 void HandlePersonOnCar(uint8_t from, Reader& r) {
@@ -5864,6 +6344,9 @@ public:
         Net().SetHandler(proto::G_MISSION_START, &HandleMissionStart);
         Net().SetHandler(proto::G_MISSION_END, &HandleMissionEnd);
         Net().SetHandler(proto::G_MISSION_REWARD, &HandleReward);
+        Net().SetHandler(proto::G_LIVES, &HandleLives);
+        Net().SetHandler(proto::G_DOWN, &HandleDown);
+        Net().SetHandler(proto::G_REVIVE, &HandleRevive);
         Net().SetHandler(proto::G_MISSION_WEAPON, &HandleMissionWeapon);
         Net().SetHandler(proto::G_CHECKPOINTS, &HandleMarked);
         Net().SetHandler(proto::G_CONTACTS, &HandleContacts);
@@ -5884,6 +6367,7 @@ public:
 
     void OnPreProcess() override {
         if (!Net().Online() || !core::IsPlayerReady()) return;
+        if (g_downed.sitting) MuteDownedPad();
         if (!Net().IsHost()) {
             PartnerSceneUpdate();
             if (g_hostWaits) g_origHighlight(g_waitArea.id, g_waitArea.x1, g_waitArea.y1, g_waitArea.x2, g_waitArea.y2, g_waitArea.z);
@@ -5894,6 +6378,7 @@ public:
         if (!core::IsPlayerReady()) return;
         HealInheritedFlag();  // in a game of one's own too: such a save is broken there as well
         if (!Net().Online()) return;
+        DownUpdate();
         if (Net().IsHost()) HostUpdate();
         else PartnerUpdate(), ShowHostLines();
         if (g_hostIplsAgainMs && NowMs() >= g_hostIplsAgainMs) {
@@ -5907,6 +6392,7 @@ public:
     }
     // the partner's spot in a cutscene is chosen with the camera of the frame being drawn
     void OnRender() override {
+        DownRender();  // hard mode's downed bars
         if (!CutsceneRunning()) return;
         if (Net().Online() && !Net().IsHost()) scene::Follow();  // the host chooses the spot
         else scene::Analyse();
@@ -5919,6 +6405,7 @@ public:
     }
     void OnPeerLeave(uint8_t id) override {
         g_partnersAt.erase(id);
+        g_othersDown.erase(id);
         g_callDeclined.erase(id);
         std::erase(g_side.with, id);  // a shared side activity goes on without it
         if (id == Net().HostId()) g_side.hostLeads = false;
@@ -5958,6 +6445,7 @@ public:
         }
         g_thrown.clear();
         g_courierPackage = -1;
+        DownReset();  // lying downed: the game's death goes on now
         // beside a phone host: its blips, start points and map edits go from our own world, ours come back (after the
         // undoing above, which reads what was kept)
         PutBackOwnTraces();
@@ -5991,6 +6479,7 @@ public:
         jobs::Update("", "");  // the loaded world shut its burglary houses: opened again if a joint burglary goes on
     }
     void OnGameShutdown() override {
+        DownReset();
         g_madeHere.clear();  // the world goes with its traces: a loaded game brings its own
         g_ownTraces.clear();
         // the host's world goes (a game loaded, a restart): its cutscene and mission end for the partners too, who
@@ -6101,6 +6590,7 @@ private:
             g_sentBlips.clear();
             g_missionName.clear();
             g_moneyAtStart = PlayerInfos()[0].money;
+            ResetLives();  // hard mode: every mission starts with all of the team's lives
             LOGI("Mission started (%s)", name.c_str());
         }
         if (active && name != g_missionName && !name.empty()) {
@@ -6134,6 +6624,7 @@ private:
             g_scriptBlack = false;
             g_sentBlips.clear();
             g_areas.clear();
+            ResetLives();
             LOGI("Mission ended (%s)", g_missionName.c_str());
             // The call that often follows a passed mission (the next script) unlocks more, like the gym after Sweet's
             // third: the partners reload the world once, after both, so they wait 30 s for it, or until the next script
@@ -6526,6 +7017,10 @@ bool OwnSchool() {
 }
 
 bool HostMissionRecent(uint64_t graceMs) { return g_partnerMission || NowMs() - g_partnerMissionEndedAt < graceMs; }
+
+namespace hard {
+bool LocalDowned() { return g_downed.on || CanGoDown(FindPlayerPed(0)); }  // the frame of the fall too
+}  // namespace hard
 std::string HostMissionName() { return g_partnerMission ? g_hostMission : std::string(); }
 bool SceneWatched() { return g_watching; }
 // g_cutsceneCj: while the host's cutscene loads here (CS_LOAD), before g_csState is set. Its sound track is chosen in that

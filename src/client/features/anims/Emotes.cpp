@@ -30,6 +30,7 @@
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
 #include "entities/player/Players.h"
+#include "features/hard-mode/HardMode.h"
 #include "features/anims/Ifp.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
@@ -996,6 +997,7 @@ const Emote* Find(uint16_t id) {
 std::string WhyNot() {
     CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
     if (!me) return TR("Игра ещё не началась.", "The game has not started yet.");
+    if (hard::LocalDowned()) return TR("Вы ранены.", "You're down.");
     if (CutsceneOn()) return TR("Сейчас идёт катсцена.", "A cutscene is on.");
     if (Scripted()) return TR("Сейчас CJ управляет игра.", "The game controls CJ right now.");
     if (me->InVehicle()) return TR("В машине анимации не включаются.", "Animations do not work in a vehicle.");
@@ -1020,6 +1022,33 @@ int EmoteThing(uint16_t emote, int& bone, float offset[3]) {
     bone = p->node == 5 ? 34 : 24;  // ConvertPedNode2BoneTag: BONE_L_HAND, BONE_R_HAND
     offset[0] = p->offset.x, offset[1] = p->offset.y, offset[2] = p->offset.z;
     return model;
+}
+
+bool PlayPose(uint16_t id) {
+    const Emote* e = Find(id);
+    CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!e || !me || ((e->kind == CUSTOM || e->kind == PACKS) && g_customBroken)) return false;
+    if (g_run.stage != Run::OFF) End(false, true);  // the player's own emote gives way
+    if (!BlockReady(e->block)) return false;
+    if (e->outBlock) BlockReady(e->outBlock);  // for StopPose
+    if (!anim::Find(Call<0x4D3990, int>(e->block), AnimKey(e->main))) return false;
+    if (NamedTask(me, e->main)) return true;
+    // TASK_PLAY_ANIM, looped in place
+    Cmd(0x0605).I(GetPedRef(me)).S(e->main).S(e->block).F(4.0f).I(1).I(0).I(0).I(0).I(-1).Run();
+    LOGI("Downed pose: %s/%s", e->block, e->main);
+    return true;
+}
+
+void StopPose(uint16_t id, bool now) {
+    const Emote* e = Find(id);
+    CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!e || !me) return;
+    const char* outBlock = e->outBlock ? e->outBlock : e->block;
+    if (!now && e->out && BlockReady(outBlock) && anim::Find(Call<0x4D3990, int>(outBlock), AnimKey(e->out))) {
+        Cmd(0x0605).I(GetPedRef(me)).S(e->out).S(outBlock).F(4.0f).I(0).I(0).I(0).I(0).I(-1).Run();  // getting up
+        return;
+    }
+    Cmd(now ? 0x0792 : 0x0687).I(GetPedRef(me)).Run();  // CLEAR_CHAR_TASKS_IMMEDIATELY / CLEAR_CHAR_TASKS
 }
 
 bool Play(const Emote& e, std::string& why) {

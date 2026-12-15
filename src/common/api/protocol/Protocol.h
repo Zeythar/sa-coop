@@ -283,6 +283,11 @@ enum MsgId : uint8_t {
                               // own game knocks its player off with the same one. A game with no handler for it (before
                               // 28.11) gets off the bike as before: no new protocol version
 
+    G_LIVES = 191,            // reliable, host -> partners (hard mode, Missions.cpp): u8 who died, u8 lives left, u8 lives
+    G_DOWN = 192,             // reliable, the downed player's game -> all (hard mode, Missions.cpp): u8 on, u16 time left
+                              // (0.1 s), u8 revive progress (0-255), u8 the reviver (0xFF none)
+    G_REVIVE = 193,           // reliable, a reviver -> all: u8 the downed player it holds the key beside (sent while held)
+                              // in all; none left: the host's mission failed
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,
 };
@@ -346,6 +351,23 @@ struct Welcome {
     // the host plays on a phone (the server runs inside its game): its world cannot come as a PC save, a partner plays
     // its own with the host's story in it (G_HOST_VARS)
     bool phoneHost = false;
+    // hard mode (the host's choices too): the damage every player takes in percent (100 as the game has it), the team's
+    // lives in a story mission (0: unlimited, partners get up beside each other) and no cheat codes for anybody
+    uint16_t damageTaken = 100;
+    uint8_t missionLives = 0;
+    bool noCheats = false;
+    // tougher story-mission enemies (their health in percent, 100 as the game has it; sharper aim) and the players' shared
+    // wanted level
+    uint16_t enemyHealth = 100;
+    bool sharpAim = false;
+    bool sharedWanted = false;
+    uint8_t extraEnemies = 0;  // more story-mission enemies on foot, in percent of those attacking: 0, 50 or 100
+    uint8_t noHealing = 0;     // during the host's story mission no health gains (1), nor armour (2)
+    // with friendly fire: a player's stray bullet (a teammate who stepped into a burst aimed elsewhere) does this share of
+    // its damage, in percent (100: as the game has it); a story-mission death first leaves the player downed this many
+    // seconds, for a teammate to revive (0: none, the old get-up beside a partner)
+    uint8_t strayDamage = 100;
+    uint8_t downTime = 0;
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -366,6 +388,16 @@ struct Welcome {
         w.Bool(sharedLife);
         w.Bool(partnerCheats);
         w.Bool(phoneHost);
+        w.U16(damageTaken);
+        w.U8(missionLives);
+        w.Bool(noCheats);
+        w.U16(enemyHealth);
+        w.Bool(sharpAim);
+        w.Bool(sharedWanted);
+        w.U8(extraEnemies);
+        w.U8(noHealing);
+        w.U8(strayDamage);
+        w.U8(downTime);
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -388,6 +420,16 @@ struct Welcome {
         sharedLife = r.Bool();
         partnerCheats = r.Remaining() ? r.Bool() : true;
         phoneHost = r.Remaining() ? r.Bool() : false;
+        damageTaken = r.Remaining() ? r.U16() : 100;
+        missionLives = r.Remaining() ? r.U8() : 0;
+        noCheats = r.Remaining() ? r.Bool() : false;
+        enemyHealth = r.Remaining() ? r.U16() : 100;
+        sharpAim = r.Remaining() ? r.Bool() : false;
+        sharedWanted = r.Remaining() ? r.Bool() : false;
+        extraEnemies = r.Remaining() ? r.U8() : 0;
+        noHealing = r.Remaining() ? r.U8() : 0;
+        strayDamage = r.Remaining() ? r.U8() : 100;
+        downTime = r.Remaining() ? r.U8() : 0;
         return r.Ok();
     }
 };

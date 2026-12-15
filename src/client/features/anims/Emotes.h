@@ -37,6 +37,11 @@ const Emote* Find(uint16_t id);
 
 // why our CJ cannot start one now, empty: it can
 std::string WhyNot();
+// Hard mode's downed pose (Missions.cpp): emote `id` held on our CJ by the mod itself, apart from the player's emotes (a
+// player's own gives way). PlayPose plays it, its block asked for first: true once it is on. StopPose ends it with its
+// "out" animation when it has one (else at once: `now`).
+bool PlayPose(uint16_t id);
+void StopPose(uint16_t id, bool now);
 // starts it on our CJ; a pair asks the other player first. False: the reason is in why
 bool Play(const Emote& e, std::string& why);
 // our player sent a message to the chat: CJ talks with his hands a moment, when he is free and plays nothing of ours

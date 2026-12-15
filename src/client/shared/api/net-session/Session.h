@@ -45,6 +45,20 @@ public:
     bool PartnerTeleport() const { return m_partnerTeleport; }  // the host let its partners use /tp and /tphere
     bool SharedLife() const { return Online() && m_sharedLife; }  // a partner's death fails the host's story mission
     bool PartnerCheats() const { return m_partnerCheats; }  // the host let its partners use cheat codes
+    // hard mode, the host's choices: the damage our player takes in percent, the team's lives in a story mission (0 =
+    // unlimited) and no cheat codes for anybody
+    int DamageTaken() const { return Online() ? m_damageTaken : 100; }
+    int MissionLives() const { return Online() ? m_missionLives : 0; }
+    bool NoCheats() const { return Online() && m_noCheats; }
+    // hard mode: story-mission enemies' health in percent and sharper aim (features/hard-mode), shared wanted stars
+    int EnemyHealth() const { return Online() ? m_enemyHealth : 100; }
+    bool SharpAim() const { return Online() && m_sharpAim; }
+    bool SharedWanted() const { return Online() && m_sharedWanted; }
+    int ExtraEnemies() const { return Online() ? m_extraEnemies : 0; }  // more story-mission enemies, in percent
+    int NoHealing() const { return Online() ? m_noHealing : 0; }  // story missions: no health gains (1), nor armour (2)
+    // a stray bullet's share of damage on a teammate, in percent (100: in full); friendly fire alone hurts at all
+    int StrayDamage() const { return Online() ? m_strayDamage : 100; }
+    int DownTime() const { return Online() ? m_downTime : 0; }  // seconds a fallen player lies downed in a story mission
     // the host plays on a phone (its server says so): its world comes as no PC save (entities/session Flow, host-vars)
     bool PhoneHost() const { return Online() && m_phoneHost; }
     const std::map<uint8_t, PeerInfo>& Peers() const { return m_peers; }
@@ -92,6 +106,16 @@ private:
     bool m_sharedLife = false;
     bool m_partnerCheats = true;
     bool m_phoneHost = false;
+    int m_damageTaken = 100;
+    int m_missionLives = 0;
+    bool m_noCheats = false;
+    int m_enemyHealth = 100;
+    bool m_sharpAim = false;
+    bool m_sharedWanted = false;
+    int m_extraEnemies = 0;
+    int m_noHealing = 0;
+    int m_strayDamage = 100;
+    int m_downTime = 0;
     std::string m_inviteCode;
     std::map<uint8_t, PeerInfo> m_peers;
     Handler m_handlers[256] = {};

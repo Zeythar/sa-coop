@@ -15,6 +15,7 @@
 #include "entities/session/Flow.h"
 #include "entities/skin/OwnSkins.h"
 #include "entities/vehicle/Vehicles.h"
+#include "features/hard-mode/HardMode.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Anim.h"
@@ -474,16 +475,41 @@ bool __cdecl HookNearestCarDoor(CPed* ped, CVehicle* v, CVector* pos, int* door)
 using RestoreFn = void(__cdecl*)(CPlayerPed*, CVector, float);
 RestoreFn g_origRestore = nullptr;
 void __cdecl HookRestorePlayer(CPlayerPed* player, CVector pos, float heading) {
+    bool byHost = false;  // a mission revive: half health afterwards (hard::kReviveHealth)
     // Killed or busted in the host's mission (its enemies go for every PLAYER1): back by the host, not at a hospital
     // across the map while the mission goes on. Only one who died near the host: where it was is still its place now.
     if (Net().Online() && !Net().IsHost() && player == FindPlayerPed(0) && HostMissionRecent(0))
         if (const RemotePlayer* host = Players::Instance().Get(Net().HostId());
-            host && host->ped && host->hasState && host->mode == RemotePlayer::Mode::OnFoot && host->state.area == 0 &&
-            !(host->state.flags & OnFootState::F_DEAD) && (player->GetPosition() - host->state.pos).Length() < 300.0f) {
-            float h = host->state.rotation;
-            pos = host->state.pos + PartnerSide(h, Net().MyId(), 2.0f);
-            heading = h * 57.29578f;
-            LOGI("Respawn by the host: its mission goes on");
+            host && host->ped && host->hasState && host->state.area == 0 && !(host->state.flags & OnFootState::F_DEAD) &&
+            !(host->state.flags2 & OnFootState::F2_DOWNED) &&
+            (player->GetPosition() - host->state.pos).Length() < 300.0f) {
+            if (host->mode == RemotePlayer::Mode::OnFoot) {
+                float h = host->state.rotation;
+                pos = host->state.pos + PartnerSide(h, Net().MyId(), 2.0f);
+                heading = h * 57.29578f;
+                LOGI("Respawn by the host: its mission goes on");
+                byHost = true;
+            } else if (CVehicle* v = host->ped->VehicleIfIn()) {
+                // Upstream issue #178: a host at the wheel (or riding) sent us to a hospital. By its car, bike or quad on
+                // the ground; a boat, an aircraft, a train or a car in the air still means the hospital.
+                int type = v->VehicleSubClass();
+                bool landVehicle = type == VEHICLE_TYPE_AUTOMOBILE || type == VEHICLE_TYPE_MTRUCK || type == VEHICLE_TYPE_QUAD ||
+                                   type == VEHICLE_TYPE_BIKE || type == VEHICLE_TYPE_BMX;
+                CVector vp = v->GetPosition();
+                float h = v->GetHeading();
+                CVector spot = vp + PartnerSide(h, Net().MyId(), 3.5f);
+                bool foundUnder = false, foundSpot = false;
+                float under = Call<0x5696C0, float>(vp.x, vp.y, vp.z + 1.0f, &foundUnder, (CEntity**)nullptr);  // CWorld::FindGroundZFor3DCoord
+                float ground = Call<0x5696C0, float>(spot.x, spot.y, vp.z + 2.0f, &foundSpot, (CEntity**)nullptr);
+                if (landVehicle && foundUnder && foundSpot && vp.z - under < 3.0f && std::fabs(ground - under) < 2.5f) {
+                    pos = CVector{spot.x, spot.y, ground + 1.0f};
+                    heading = h * 57.29578f;
+                    LOGI("Respawn by the host's vehicle (model %d): its mission goes on", (int)v->ModelIndex());
+                    byHost = true;
+                } else {
+                    LOGI("Respawn at the hospital: the host's vehicle (model %d, type %d) has no ground beside it", (int)v->ModelIndex(), type);
+                }
+            }
         }
     if (Net().Online() && player == FindPlayerPed(0))
         for (auto& [id, rp] : Players::Instance().All()) {
@@ -504,6 +530,11 @@ void __cdecl HookRestorePlayer(CPlayerPed* player, CVector pos, float heading) {
         LOGI("Respawn: the head is back");
     }
     g_origRestore(player, pos, heading);
+    if (byHost) {  // the game gave full health
+        player->Health() = std::max(1.0f, PlayerInfos()[0].maxHealth * hard::kReviveHealth);
+        hard::HealthSet();
+        LOGI("Respawn by the host: %.0f health", player->Health());
+    }
 }
 
 // The copy dies by TASK_DIE, and that task always falls the same way (KO_shot_front): its owner fell otherwise (a
@@ -1441,6 +1472,7 @@ void Players::OnGameStarted() {
         me->CurrentRotation() = me->AimingRotation() = s.heading;
         me->Health() = s.health;
         me->Armour() = s.armour;
+        hard::HealthSet();
         Cmd(0x048F).I(h).Run();  // REMOVE_ALL_CHAR_WEAPONS: the host's ones came with its world
         for (int i = 0; i < 13; ++i)
             if (s.weapons[i] > 0) {
@@ -1659,11 +1691,37 @@ void Players::HandlePassenger(uint8_t from, Reader& r) {
     rp.seat = seat;
 }
 
+// The driver's seat rule. Both players set off for one car's wheel within a second (the walk and the door take that
+// long, the other's copy starts only when its message comes): each game saw the seat free, and the copy's
+// TASK_ENTER_CAR_AS_DRIVER dragged out the player who had sat down first. Both games decide alike who takes it: one at
+// the wheel already keeps it; between two on their way the one that set off 0.3 s earlier or more; at once the host,
+// between partners the lower id (as Vehicles::HandleOwner, still the last resort). The other one sits beside. With
+// friendly fire a player may still pull the other out.
+constexpr uint64_t kWheelHeadStartMs = 300;
+bool WeKeepWheel(uint64_t ours, uint64_t theirs, uint8_t them) {
+    if (ours == 0) return true;  // ours sits at the wheel
+    if (ours + kWheelHeadStartMs < theirs) return true;
+    if (theirs + kWheelHeadStartMs < ours) return false;
+    if (Net().IsHost()) return true;
+    if (them == Net().HostId()) return false;
+    return Net().MyId() < them;
+}
+
 static void StartEnter(RemotePlayer& rp, NetVehicle& nv, int8_t seat) {
     rp.enterTaskMs = NowMs();
-    if (seat < 0)
+    uint64_t ours = 0;
+    if (seat < 0 && !Net().FriendlyFire() && Players::Instance().OurDriverClaim(nv.veh, &ours)) {
+        if (WeKeepWheel(ours, NowMs(), rp.id)) {
+            // its own game gives way and tells us the passenger seat it takes: the copy waits for that
+            LOGI("Player %d goes for the wheel of vehicle %04X, ours keeps it (%s)", rp.id, nv.netId, ours ? "set off first" : "sits there");
+            return;
+        }
+        Players::Instance().GiveWayAsDriver(nv.veh, rp.id);
+    }
+    if (seat < 0) {
+        rp.driverEnterNetId = nv.netId, rp.driverEnterMs = NowMs();
         Cmd(0x05CB).I(rp.pedHandle).I(nv.handle).I(10000).Run();  // TASK_ENTER_CAR_AS_DRIVER
-    else
+    } else
         Cmd(0x05CA).I(rp.pedHandle).I(nv.handle).I(10000).I(SeatOrAny(nv.veh, seat)).Run();  // TASK_ENTER_CAR_AS_PASSENGER
 }
 
@@ -2268,6 +2326,29 @@ static int NearestFreeSeat(CVehicle* v, const CVector& from) {
     return best;
 }
 
+bool Players::OurDriverClaim(CVehicle* v, uint64_t* sinceMs) const {
+    CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!me || !v) return false;
+    if (me->InVehicle()) {
+        *sinceMs = 0;
+        return me->Vehicle() == v && v->Driver() == me;
+    }
+    *sinceMs = m_driverEnterMs;
+    void* intel = me->Intelligence();
+    return m_driverEnterCar == v && intel && CallMethod<0x681740, void*>((uint8_t*)intel + 4, TASK_ENTER_CAR_AS_DRIVER);  // FindActiveTaskByType
+}
+
+void Players::GiveWayAsDriver(CVehicle* v, uint8_t to) {
+    CPlayerPed* me = FindPlayerPed(0);
+    if (!me || me->InVehicle()) return;
+    Cmd(0x0792).I(GetPedRef(me)).Run();  // CLEAR_CHAR_TASKS_IMMEDIATELY
+    m_driverEnterCar = nullptr;
+    m_enterReported = nullptr;  // the passenger seat goes to the others as a new enter
+    int s = NearestFreeSeat(v, me->GetPosition());
+    if (s >= 0) Cmd(0x05CA).I(GetPedRef(me)).I(GetVehicleRef(v)).I(10000).I(s).Run();  // TASK_ENTER_CAR_AS_PASSENGER
+    LOGI("Player %d takes the wheel of this car: ours sits beside it (seat %d)", to, s);
+}
+
 bool Players::TryEnterAsPassenger() {
     if (!core::IsPlayerReady()) return true;
     CPlayerPed* me = FindPlayerPed(0);
@@ -2341,6 +2422,17 @@ void Players::DetectCarTasks() {
             }
             return;
         }
+        // the other player's copy is on its way to this wheel too (the driver's seat rule, WeKeepWheel)
+        if (type == TASK_ENTER_CAR_AS_DRIVER && target && IsVehicleValid(target)) {
+            if (m_driverEnterCar != target) m_driverEnterCar = target, m_driverEnterMs = NowMs();
+            NetVehicle* nv = Net().FriendlyFire() ? nullptr : Vehicles::Instance().Find(target);
+            for (auto& [id, rp] : m_remote)
+                if (nv && rp.ped && !rp.ped->InVehicle() && rp.driverEnterNetId == nv->netId && EnteringCar(rp.ped) &&
+                    NowMs() - rp.driverEnterMs < 5000 && !WeKeepWheel(m_driverEnterMs, rp.driverEnterMs, id)) {
+                    GiveWayAsDriver(target, id);
+                    return;
+                }
+        }
         if (target && target != m_enterReported && IsVehicleValid(target)) {
             m_enterReported = target;
             // what decides the SMG in hand once in (CPed::RemoveWeaponWhenEnteringVehicle, 0x5E6370): the saved weapon
@@ -2362,6 +2454,7 @@ void Players::DetectCarTasks() {
     } else if (!me->InVehicle()) {
         m_enterReported = nullptr;
     }
+    if (type != TASK_ENTER_CAR_AS_DRIVER && !me->InVehicle()) m_driverEnterCar = nullptr;
     if (type == TASK_LEAVE_CAR && me->InVehicle()) {
         if (!m_exitReported) {
             m_exitReported = true;
@@ -2638,7 +2731,8 @@ void Players::SendLocalState() {
                (me->InVehicle() && me->Vehicle() && me->Vehicle()->IsTrain() ? OnFootState::F_IN_TRAIN : 0) |
                (Field<int32_t>(me, 0x740) == kCellphone ? OnFootState::F_PHONE : 0) |  // CPed::m_nWeaponModelId
                (TaskWalks(me) ? OnFootState::F_TASK_WALK : 0);
-    st.flags2 = Ref<int32_t>(0x96A7CC) != 0 ? OnFootState::F2_DOOR : 0;  // CEntryExitManager::ms_exitEnterState
+    st.flags2 = (Ref<int32_t>(0x96A7CC) != 0 ? OnFootState::F2_DOOR : 0) |  // CEntryExitManager::ms_exitEnterState
+                (hard::LocalDowned() ? OnFootState::F2_DOWNED : 0);
     st.area = me->AreaCode();
     st.moveState = (uint8_t)me->MoveState();
     st.wanted = WantedLevel(me);
@@ -2909,6 +3003,11 @@ void Players::DrawNameTag(RemotePlayer& rp) {
         g.Rect(bx, by, bw, bh, ui::WithAlpha(0xFF3C3C3C, alpha));
         g.Rect(bx, by, bw * ar, bh, ui::WithAlpha(0xFFE6E6E6, alpha));
     }
+}
+
+bool Players::ScreenAnchor(uint8_t id, float& sx, float& sy, float& alpha) {
+    RemotePlayer* rp = Get(id);
+    return rp && TagAnchor(*rp, sx, sy, alpha);
 }
 
 void Players::OnRender() {
