@@ -59,6 +59,12 @@ public:
     // a stray bullet's share of damage on a teammate, in percent (100: in full); friendly fire alone hurts at all
     int StrayDamage() const { return Online() ? m_strayDamage : 100; }
     int DownTime() const { return Online() ? m_downTime : 0; }  // seconds a fallen player lies downed in a story mission
+    bool WeaponBalance() const { return Online() && m_weaponBalance; }  // the players' guns: co-op values (features/weapons)
+    bool DownEverywhere() const { return Online() && m_downEverywhere; }   // the downed state outside story missions too
+    bool ToughEverywhere() const { return Online() && m_toughEverywhere; }  // police and gangs tougher outside missions too
+    bool Classes() const { return Online() && m_classes; }  // the players pick classes (features/classes)
+    uint8_t ClassOf(uint8_t id) const;                      // a player's class (ours too), CLASS_NONE when not known
+    void SendClass(uint8_t cls);                            // our pick, to the server (it tells everyone back)
     // the host plays on a phone (its server says so): its world comes as no PC save (entities/session Flow, host-vars)
     bool PhoneHost() const { return Online() && m_phoneHost; }
     const std::map<uint8_t, PeerInfo>& Peers() const { return m_peers; }
@@ -82,6 +88,7 @@ public:
     std::function<void()> onWorldWanted;                    // host: a partner needs a fresh snapshot
     std::function<void(const std::vector<uint8_t>&, uint32_t)> onProfile;  // the profile, the host's game it is of
     std::function<void(uint8_t id)> onPeerJoin;
+    std::function<void(uint8_t id, uint8_t cls, uint8_t was)> onClass;  // S_CLASS: a player's class came or changed
     std::function<void(uint8_t id)> onPeerLeave;
     std::function<void(uint8_t newHost)> onHostChanged;
     std::function<void(const std::string&)> onInvite;      // the server learned its invite code
@@ -116,6 +123,11 @@ private:
     int m_noHealing = 0;
     int m_strayDamage = 100;
     int m_downTime = 0;
+    bool m_weaponBalance = false;
+    bool m_downEverywhere = false;
+    bool m_toughEverywhere = false;
+    bool m_classes = false;
+    std::map<uint8_t, uint8_t> m_playerClasses;  // by player id, ours included
     std::string m_inviteCode;
     std::map<uint8_t, PeerInfo> m_peers;
     Handler m_handlers[256] = {};

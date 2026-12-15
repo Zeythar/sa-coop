@@ -31,6 +31,10 @@ struct ClientConfig {
     int noHealing = 0;            // host, hard mode: no healing in story missions (1), nor armour (2)
     int strayDamage = 0;          // host, hard mode: a stray bullet's share of damage on a teammate, in percent
     int downTime = 30;            // host, hard mode: seconds a fallen player lies downed for a revive (0: none)
+    bool weaponBalance = false;   // host: the players' guns get the co-op values (features/weapons)
+    bool downEverywhere = false;  // host, hard mode: the downed state outside story missions too
+    bool toughEverywhere = false; // host, hard mode: tougher police and gangs outside story missions too
+    bool classes = false;         // host: the players pick classes (features/classes)
     int maxPlayers = 2;           // host: how many play, 2 to 4
 
     // [game]

@@ -61,6 +61,10 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     noHealing = std::clamp(ini.GetInt("connect", "no_healing", noHealing), 0, 2);
     strayDamage = std::clamp(ini.GetInt("connect", "stray_damage", strayDamage), 0, 100);
     downTime = std::clamp(ini.GetInt("connect", "down_time", downTime), 0, 120);
+    weaponBalance = ini.GetBool("connect", "weapon_balance", weaponBalance);
+    downEverywhere = ini.GetBool("connect", "down_everywhere", downEverywhere);
+    toughEverywhere = ini.GetBool("connect", "tough_everywhere", toughEverywhere);
+    classes = ini.GetBool("connect", "classes", classes);
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
 
     windowed = ini.GetBool("game", "windowed", windowed);

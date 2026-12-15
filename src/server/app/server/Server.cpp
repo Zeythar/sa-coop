@@ -29,6 +29,7 @@ bool Server::Start(const Config& cfg) {
     }
     EnsureDirectory(m_cfg.dataDir + L"profiles");
     EnsureDirectory(m_cfg.dataDir + L"world");
+    LoadClasses();
 
     if (!net::Init()) {
         LOGE("enet_initialize failed");
@@ -279,6 +280,19 @@ void Server::OnPacket(ENetPeer* peer, uint8_t channel, const uint8_t* data, size
         case C_WORLD_NEWGAME:
             if (p->isHost) HostStartedNewGame();
             break;
+        case C_CLASS: {
+            uint8_t cls = r.U8();
+            if (!r.Ok() || cls >= CLASS_COUNT || cls == p->cls) break;
+            p->cls = cls;
+            m_classes[ToLower(p->name)] = cls;
+            SaveClasses();
+            Writer w(S_CLASS);
+            w.U8(p->id);
+            w.U8(cls);
+            Broadcast(CH_RELIABLE, w);
+            LOGI("%s: класс %d", p->name.c_str(), cls);
+            break;
+        }
         case C_GAME_ID: {
             uint32_t game = r.U32();
             if (r.Ok() && p->isHost) SwitchGame(game);
@@ -430,6 +444,10 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.noHealing = (uint8_t)std::clamp(m_cfg.noHealing, 0, 2);
     wel.strayDamage = (uint8_t)std::clamp(m_cfg.strayDamage, 0, 100);
     wel.downTime = (uint8_t)std::clamp(m_cfg.downTime, 0, 120);
+    wel.weaponBalance = m_cfg.weaponBalance;
+    wel.downEverywhere = m_cfg.downEverywhere;
+    wel.toughEverywhere = m_cfg.toughEverywhere;
+    wel.classes = m_cfg.classes;
     wel.phoneHost = m_cfg.phoneHost;
     wel.worldAvailable = !m_world.empty();
     Writer w(S_WELCOME);
@@ -443,6 +461,7 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     Broadcast(CH_RELIABLE, j, p.id);
 
     SendProfile(p);
+    SendClasses(p);
     SendInvite(&p);
     LOGI("%s вошёл как игрок %d%s (версия %s)", p.name.c_str(), p.id, p.isHost ? " [ХОСТ]" : "", h.version.c_str());
     SendChat(nullptr, kServerId, kColorInfo, Format("%s зашёл в игру%s.", p.name.c_str(), p.isHost ? " (хост)" : ""),
@@ -738,6 +757,48 @@ void Server::SendWorld(Player& p) {
 }
 
 // game 0 (a save from before 0.3.3, or one the host never saved with the mod) keeps the old place: the profiles folder
+// The players' classes, by nickname, in the server's data folder: one "name<TAB>class" line each. Rare and tiny: written
+// at once.
+void Server::LoadClasses() {
+    std::vector<uint8_t> data;
+    if (!ReadFileBytes(m_cfg.dataDir + L"classes.txt", data)) return;
+    std::string text(data.begin(), data.end()), line;
+    for (size_t at = 0; at <= text.size(); ++at) {
+        if (at < text.size() && text[at] != '\n') {
+            if (text[at] != '\r') line += text[at];
+            continue;
+        }
+        size_t tab = line.rfind('\t');
+        if (tab != std::string::npos && tab > 0) {
+            int cls = atoi(line.c_str() + tab + 1);
+            if (cls > 0 && cls < CLASS_COUNT) m_classes[line.substr(0, tab)] = (uint8_t)cls;
+        }
+        line.clear();
+    }
+}
+
+void Server::SaveClasses() {
+    std::string text;
+    for (auto& [name, cls] : m_classes) text += name + "\t" + std::to_string(cls) + "\r\n";
+    WriteFileBytes(m_cfg.dataDir + L"classes.txt", text.data(), text.size(), false);
+}
+
+void Server::SendClasses(Player& p) {
+    auto it = m_classes.find(ToLower(p.name));
+    p.cls = it == m_classes.end() ? 0 : it->second;
+    Writer mine(S_CLASS);
+    mine.U8(p.id);
+    mine.U8(p.cls);
+    Broadcast(CH_RELIABLE, mine);  // the newcomer too: its own, kept from before
+    for (auto& o : m_players) {
+        if (!o.used || !o.joined || &o == &p) continue;
+        Writer w(S_CLASS);
+        w.U8(o.id);
+        w.U8(o.cls);
+        net::Send(p.peer, CH_RELIABLE, w);
+    }
+}
+
 std::wstring Server::ProfilePath(const std::string& name) const {
     wchar_t game[16] = L"";
     if (m_gameId) swprintf(game, 16, L"%08X\\", m_gameId);

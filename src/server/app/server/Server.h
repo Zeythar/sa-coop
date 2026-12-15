@@ -32,6 +32,10 @@ struct Config {
     int noHealing = 0;            // hard mode: no healing in story missions (1), nor armour (2)
     int strayDamage = 0;          // hard mode: a stray bullet's share of damage on a teammate, in percent
     int downTime = 30;            // hard mode: seconds a fallen player lies downed for a revive (0: none)
+    bool weaponBalance = false;   // the players' guns get the co-op values (Welcome::weaponBalance)
+    bool downEverywhere = false;  // hard mode: the downed state outside story missions too
+    bool toughEverywhere = false; // hard mode: tougher police and gangs outside story missions too
+    bool classes = false;         // the players pick classes (Welcome::classes)
     bool phoneHost = false;       // the server runs inside a phone's game, whose player is the host (Welcome::phoneHost)
     uint16_t port = 7788;
     int maxPlayers = 2;
@@ -53,6 +57,7 @@ struct Player {
     bool isHost = false;
     uint8_t status = proto::STATUS_MENU;
     uint64_t connectTime = 0;
+    uint8_t cls = 0;  // its class (proto::PlayerClass), kept by nickname in classes.txt
     bool follower = false;  // joined the host after a new game's prologue, in a new game of its own: wants the first save
     // plays a world that may not be the host's game now (the stored one, the host loaded another save): wants the next
     bool staleWorld = false;
@@ -98,6 +103,9 @@ private:
     void FollowersJoin();
     void TellToWait(Player& p);
     void SendProfile(Player& p);
+    void LoadClasses();
+    void SaveClasses();
+    void SendClasses(Player& p);  // the newcomer gets everyone's, everyone gets the newcomer's
     void SaveProfile(Player& p, const std::vector<uint8_t>& data);
     void WriteProfiles();      // the profile writer's thread
     void WaitProfileWrites();  // returns once what is queued is on the disk
@@ -151,6 +159,7 @@ private:
     std::vector<std::string> m_cmdQueue;
 
     std::mutex m_writeMutex;
+    std::map<std::string, uint8_t> m_classes;  // the players' classes by lower-case nickname (classes.txt)
     std::map<std::wstring, std::vector<uint8_t>> m_profileWrites;  // the latest for each file, to be written
     bool m_writing = false;                                         // the writer's thread runs
 };

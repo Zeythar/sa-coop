@@ -65,6 +65,17 @@ std::string Session::PeerName(uint8_t id) const {
     return p ? p->name : Format(TR("игрок %d", "player %d"), id);
 }
 
+uint8_t Session::ClassOf(uint8_t id) const {
+    auto it = m_playerClasses.find(id);
+    return it == m_playerClasses.end() ? CLASS_NONE : it->second;
+}
+
+void Session::SendClass(uint8_t cls) {
+    Writer w(C_CLASS);
+    w.U8(cls);
+    Send(CH_RELIABLE, w);
+}
+
 void Session::SendChat(const std::string& text) {
     Writer w(C_CHAT);
     w.Str(text, kMaxChatLen * 4);
@@ -177,6 +188,11 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_noHealing = std::min((int)w.noHealing, 2);
             m_strayDamage = std::min((int)w.strayDamage, 100);
             m_downTime = std::min((int)w.downTime, 120);
+            m_weaponBalance = w.weaponBalance;
+            m_downEverywhere = w.downEverywhere;
+            m_toughEverywhere = w.toughEverywhere;
+            m_classes = w.classes;
+            m_playerClasses.clear();
             m_peers.clear();
             for (auto& p : w.players) m_peers[p.id] = PeerInfo{p.id, p.name, p.isHost, 0};
             m_state = State::Online;
@@ -219,6 +235,17 @@ void Session::HandleService(uint8_t id, Reader& r) {
                 chat.AddSystem(Format(TR("Упавший в сюжетной миссии лежит %d с: напарник может его поднять.",
                                          "A player who falls in a story mission is downed for %d s: a teammate can revive them."),
                                       m_downTime));
+            if (m_downTime > 0 && m_downEverywhere)
+                chat.AddSystem(TR("Ранение действует и вне миссий, если рядом есть напарник.",
+                                  "Downed works outside missions too, when a teammate is nearby."));
+            if (m_toughEverywhere && (m_enemyHealth > 100 || m_sharpAim))
+                chat.AddSystem(TR("Сложный режим и вне миссий: полиция и банды крепче.",
+                                  "Hard mode outside missions too: police and gangs are tougher."));
+            if (m_classes)
+                chat.AddSystem(TR("Классы включены: класс выбирается в окне игроков (F2).", "Classes are on: pick yours in the players window (F2)."));
+            if (m_weaponBalance)
+                chat.AddSystem(TR("Баланс оружия для кооператива: у игроков свои значения оружия, у врагов обычные.",
+                                  "Co-op weapon balance: players' guns have their own values, enemies' are unchanged."));
             if (m_noHealing > 0)
                 chat.AddSystem(m_noHealing > 1 ? TR("Сложный режим: в сюжетных миссиях нельзя лечиться и надевать броню.",
                                                     "Hard mode: no healing and no armour during story missions.")
@@ -259,6 +286,7 @@ void Session::HandleService(uint8_t id, Reader& r) {
             uint8_t pid = r.U8();
             if (onPeerLeave) onPeerLeave(pid);
             m_peers.erase(pid);
+            m_playerClasses.erase(pid);
             break;
         }
         case S_HOST_CHANGED: {
@@ -281,6 +309,14 @@ void Session::HandleService(uint8_t id, Reader& r) {
                 snprintf(hex, sizeof(hex), "{%06X}", nameColor & 0xFFFFFF);
                 chat.Add(std::string(hex) + PeerName(from) + "{FFFFFF}: " + text, 0xFFFFFFFF);
             }
+            break;
+        }
+        case S_CLASS: {
+            uint8_t pid = r.U8(), cls = r.U8();
+            if (!r.Ok() || cls >= CLASS_COUNT || (pid != m_myId && !m_peers.count(pid))) break;
+            uint8_t was = ClassOf(pid);
+            m_playerClasses[pid] = cls;
+            if (onClass) onClass(pid, cls, was);
             break;
         }
         case S_PINGS: {

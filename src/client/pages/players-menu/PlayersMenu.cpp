@@ -1,4 +1,5 @@
 // The F2 window (PlayersMenu.h). Our own money is read from the game, the others' is what their games said last (Money.cpp).
+// With classes on (features/classes) every row shows its player's class, and a row under them picks ours.
 #include "pages/players-menu/PlayersMenu.h"
 
 #include <algorithm>
@@ -7,6 +8,7 @@
 
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
+#include "features/classes/Classes.h"
 #include "features/money/Money.h"
 #include "features/teleport/Teleport.h"
 #include "features/voice/Voice.h"
@@ -32,6 +34,7 @@ bool g_giveGun = false;   // a weapon of ours, not money
 int g_gun = 0;            // which one
 std::wstring g_amount;
 std::string g_note;  // what the last action did, shown a while
+uint8_t g_pick = 0;  // the class shown in our picker (0: ours as it is)
 bool g_noteError = false;
 uint64_t g_noteUntil = 0;
 
@@ -121,6 +124,7 @@ void SetPlayersMenuVisible(bool visible) {
     g_giveGun = false;
     g_amount.clear();
     g_noteUntil = 0;
+    g_pick = 0;
     if (visible && TheChat().IsOpen()) TheChat().Close();
     if (!visible && core::ConnectMenuVisible()) return;  // F9 opened over it keeps the mouse and the keys
     In().SetKeyboardCapture(visible);
@@ -162,13 +166,19 @@ void RenderPlayersMenu() {
     float moneyW = std::max(g.TextWidth(FONT_NORMAL, MoneyText(-99999999)), g.TextWidth(FONT_MENU_SMALL, TR("Деньги", "Money")));
     float roleW = std::max({g.TextWidth(FONT_MENU_SMALL, TR("напарник", "partner")), g.TextWidth(FONT_MENU_SMALL, TR("хост", "host")),
                             g.TextWidth(FONT_MENU_SMALL, TR("Роль", "Role"))});
+    bool classes = net.Classes();
+    float classW = 0.0f;
+    if (classes)
+        for (uint8_t c = 0; c < proto::CLASS_COUNT; ++c)
+            classW = std::max({classW, g.TextWidth(FONT_MENU_SMALL, classes::Name(c)), g.TextWidth(FONT_MENU_SMALL, TR("Класс", "Class"))});
     float nameW = std::max(g.TextWidth(FONT_NORMAL, label(net.MyId(), Cfg().nickname) + TR(" (вы)", " (you)")), g.TextWidth(FONT_MENU_SMALL, TR("Ник", "Nickname")));
     for (auto& [id, p] : net.Peers()) nameW = std::max(nameW, g.TextWidth(FONT_NORMAL, label(id, p.name)));
-    float need = 14 * s + nameW + roleW + moneyW + pingW + actW + 4 * colGap;
+    float need = 14 * s + nameW + roleW + moneyW + pingW + actW + 4 * colGap + (classes ? classW + colGap : 0.0f);
+    float pickH = classes ? 12 * s + sh + 8 * s + rowH + 6 * s + sh : 0.0f;  // our class: a title, the picker, its weapons
     float W = std::min(std::max(820 * s, need + 2 * pad), g.Width() - 32 * s), cw = W - 2 * pad;
     std::vector<weapon_gift::Owned> guns = g_giveTo != 0xFF && g_giveGun ? weapon_gift::Ours() : std::vector<weapon_gift::Owned>{};
     float giftH = g_giveTo == 0xFF ? 0.0f : 12 * s + sh + 8 * s + rowH + (guns.empty() ? 0.0f : 8 * s + rowH);
-    float H = 24 * s + mh + 18 * s + ch + 8 * s + rows * (rowH + gap) + giftH + 14 * s + sh + 14 * s + rowH + 20 * s;
+    float H = 24 * s + mh + 18 * s + ch + 8 * s + rows * (rowH + gap) + pickH + giftH + 14 * s + sh + 14 * s + rowH + 20 * s;
     float x = (g.Width() - W) * 0.5f, y = std::max(16 * s, (g.Height() - H) * 0.45f);  // under the contest's board on top
     float cx = x + pad, cy = y + 24 * s;
     w::BeginFrame();
@@ -179,9 +189,11 @@ void RenderPlayersMenu() {
     cy += mh + 18 * s;
 
     float colAct = cx + cw - actW, colPing = colAct - colGap, colMoney = colPing - pingW - colGap,
-          colRole = colMoney - moneyW - colGap - roleW;  // right edges of the ping and the money, left of the others
+          colRole = colMoney - moneyW - colGap - roleW,  // right edges of the ping and the money, left of the others
+          colClass = colRole - colGap - classW;
     g.Text(FONT_MENU_SMALL, cx + 14 * s, cy, TR("Ник", "Nickname"), kSaMuted);
     g.Text(FONT_MENU_SMALL, colRole, cy, TR("Роль", "Role"), kSaMuted);
+    if (classes) g.Text(FONT_MENU_SMALL, colClass, cy, TR("Класс", "Class"), kSaMuted);
     g.Text(FONT_MENU_SMALL, colMoney, cy, TR("Деньги", "Money"), kSaMuted, TEXT_RIGHT);
     g.Text(FONT_MENU_SMALL, colPing, cy, TR("Пинг", "Ping"), kSaMuted, TEXT_RIGHT);
     cy += ch + 8 * s;
@@ -193,6 +205,10 @@ void RenderPlayersMenu() {
         g.Text(FONT_NORMAL, cx + 14 * s, ty, shown, me ? 0xFFFFFFFF : kText, TEXT_SHADOW);
         g.Text(FONT_MENU_SMALL, colRole, cy + (rowH - ch) * 0.5f, isHost ? TR("хост", "host") : TR("напарник", "partner"),
                isHost ? kSaBlue : kSaGreen);
+        if (classes) {
+            uint8_t cls = net.ClassOf(id);
+            g.Text(FONT_MENU_SMALL, colClass, cy + (rowH - ch) * 0.5f, classes::Name(cls), classes::Colour(cls));
+        }
         int32_t m = 0;
         if (me ? (m = game::PlayerInfos()[0].money, true) : money::Of(id, m))
             g.Text(FONT_NORMAL, colMoney, ty, MoneyText(m), kSaGreen, TEXT_RIGHT | TEXT_SHADOW);
@@ -216,6 +232,28 @@ void RenderPlayersMenu() {
     };
     row(net.MyId(), Cfg().nickname, net.IsHost(), net.Rtt(), true);
     for (auto& [id, p] : net.Peers()) row(id, p.name, p.isHost, p.ping, false);
+
+    if (classes) {  // our class: < Enforcer > and Choose; only outside a story mission
+        uint8_t mine = net.ClassOf(net.MyId());
+        if (g_pick == 0) g_pick = mine ? mine : (uint8_t)proto::CLASS_ENFORCER;
+        bool can = classes::CanSwitch();
+        cy += 12 * s - gap;
+        g.Text(FONT_SMALL, cx, cy,
+               can ? Format(TR("Ваш класс: %s", "Your class: %s"), classes::Name(mine))
+                   : Format(TR("Ваш класс: %s. Сменить его можно вне сюжетной миссии.", "Your class: %s. You can switch outside a story mission."),
+                            classes::Name(mine)),
+               can ? kSaMuted : kSaRed, TEXT_SHADOW);
+        cy += sh + 8 * s;
+        const char* choose = TR("Выбрать", "Choose");
+        float bw = g.TextWidth(FONT_MENU, choose) + 2 * room, selW = cw - bw - 24 * s;
+        if (int d = w::Selector("class", cx, cy, selW, rowH, classes::Name(g_pick)))
+            g_pick = (uint8_t)((g_pick - 1 + d + 4) % 4 + 1);  // the four classes, round
+        if (w::Button("choose", cx + cw - bw, cy, bw, rowH, choose, can && g_pick != mine) && !classes::Choose(g_pick))
+            Note(TR("Класс можно сменить только вне сюжетной миссии.", "You can switch class only outside a story mission."), true);
+        cy += rowH + 6 * s;
+        g.Text(FONT_SMALL, cx, cy, classes::Weapons(g_pick), classes::Colour(g_pick), TEXT_SHADOW);
+        cy += sh + gap;
+    }
 
     if (g_giveTo != 0xFF && g_giveGun) {  // which weapon of ours, and how many of its rounds
         if (guns.empty()) guns = weapon_gift::Ours();  // opened in this frame

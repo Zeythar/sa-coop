@@ -74,6 +74,14 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "stray_damage = 0\r\n"
         "; Секунд, которые упавший в сюжетной миссии лежит, ожидая помощи (0 нет). / Seconds a player fallen in a story mission lies downed for a revive (0 off).\r\n"
         "down_time = 30\r\n"
+        "; Баланс оружия для кооператива (у игроков свои значения оружия). / Co-op weapon balance (players' own gun values).\r\n"
+        "weapon_balance = 0\r\n"
+        "; Ранение и вне миссий (1) / The downed state outside missions too (1).\r\n"
+        "down_everywhere = 0\r\n"
+        "; Крепкие полиция и банды и вне миссий (1) / Tough police and gangs outside missions too (1).\r\n"
+        "tough_everywhere = 0\r\n"
+        "; Классы игроков (1) / Player classes (1).\r\n"
+        "classes = 0\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
         "; Ретранслятор на случай, если друг не может подключиться по коду.\r\n"
@@ -182,6 +190,10 @@ int wmain(int argc, wchar_t** argv) {
     cfg.noHealing = ini.GetInt("server", "no_healing", 0);
     cfg.strayDamage = ini.GetInt("server", "stray_damage", 0);
     cfg.downTime = ini.GetInt("server", "down_time", 30);
+    cfg.weaponBalance = ini.GetBool("server", "weapon_balance", false);
+    cfg.downEverywhere = ini.GetBool("server", "down_everywhere", false);
+    cfg.toughEverywhere = ini.GetBool("server", "tough_everywhere", false);
+    cfg.classes = ini.GetBool("server", "classes", false);
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
     cfg.dataDir = dataDir;
@@ -211,6 +223,10 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--no-healing") cfg.noHealing = atoi(next().c_str());
         else if (a == L"--stray-damage") cfg.strayDamage = atoi(next().c_str());
         else if (a == L"--down-time") cfg.downTime = atoi(next().c_str());
+        else if (a == L"--weapon-balance") cfg.weaponBalance = next() == "1";
+        else if (a == L"--down-everywhere") cfg.downEverywhere = next() == "1";
+        else if (a == L"--tough-everywhere") cfg.toughEverywhere = next() == "1";
+        else if (a == L"--classes") cfg.classes = next() == "1";
         else if (a == L"--config" || a == L"--data") ++i;
     }
 

@@ -1,4 +1,5 @@
 #include "entities/player/Players.h"
+#include "features/classes/Classes.h"
 
 #include <windows.h>
 
@@ -2990,6 +2991,10 @@ void Players::DrawNameTag(RemotePlayer& rp) {
     uint32_t nameColor = NameColour(rp.id);
     float lh = g.LineHeight(ui::FONT_SMALL);
     g.Text(ui::FONT_SMALL, sx, sy - lh - 8 * s, name, ui::WithAlpha(nameColor, alpha), ui::TEXT_CENTER | ui::TEXT_OUTLINE);
+    if (Net().Classes())  // its class over the name (features/classes)
+        if (uint8_t cls = Net().ClassOf(rp.id))
+            g.Text(ui::FONT_SMALL, sx, sy - 2 * lh - 10 * s, classes::Name(cls), ui::WithAlpha(classes::Colour(cls), alpha),
+                   ui::TEXT_CENTER | ui::TEXT_OUTLINE);
     float bw = 64 * s, bh = 6 * s;
     float bx = sx - bw / 2, by = sy - 6 * s;
     float hp = std::clamp(rp.ped->Health() / 100.0f, 0.0f, 1.0f);

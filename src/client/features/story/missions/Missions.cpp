@@ -1662,10 +1662,16 @@ void HostDownUpdate() {
 // away, his moves muted, playing the restpose pack's "Sit with the legs stretched" (kDownPose, the other games see it as
 // any script animation of ours). Enemies after him go for a player still standing (SpareDowned). Revived, he gets up with
 // the pose's own "out"; bled out, he dies there and the death goes on.
+// Outside story missions too, with the host's downEverywhere: there a fall goes down only with a teammate standing
+// within kFreeRoamReach (in the same interior or both outside), else it is the hospital at once as before; bled out, the
+// hospital as well. A wanted player lying there with a cop on foot beside him for kArrestMs is busted (ArrestPlayer).
 constexpr float kReviveMs = 3000.0f;  // the key held this long beside a downed teammate gets him up
 constexpr float kReviveRange = 2.0f;  // m from the downed player's body
 constexpr uint16_t kDownPose = 624;   // anims::Emote "Rest04": SUNBATHE-style sit with the legs stretched
 constexpr uint64_t kLieMs = 2500;     // the fall's longest before he sits up anyway
+constexpr float kFreeRoamReach = 150.0f;  // m: outside missions a fall goes down only with a teammate this close
+constexpr float kArrestRange = 2.5f;      // m: a cop this close to a wanted downed player...
+constexpr uint64_t kArrestMs = 2000;      // ...this long arrests him
 struct Downed {
     bool on = false;
     bool bledOut = false;  // its time ran out: the game's death goes on (until our player is alive again)
@@ -1680,6 +1686,7 @@ struct Downed {
     uint64_t reviverMs = 0;  // its last G_REVIVE
     uint64_t sentMs = 0;
     uint64_t aloneMs = 0;  // nobody standing since
+    uint64_t copMs = 0;    // outside missions, wanted: a cop beside him since
 } g_downed;
 struct OtherDown {
     float leftMs = 0.0f;
@@ -1692,13 +1699,17 @@ uint8_t g_reviveNear = 0xFF;                // the downed teammate we stand besi
 bool g_reviveHeld = false;
 uint64_t g_reviveHeldSince = 0, g_reviveSentMs = 0;
 
-bool DownContext() {
-    if (!Net().Online() || Net().DownTime() <= 0 || Net().Peers().empty()) return false;
+// the host's story mission runs (the partners: as the host tells)
+bool MissionDownContext() {
     if (Net().IsHost()) {
         void* s = FindMissionScript();
         return s && StoryMission(s);
     }
     return HostMissionRecent(0);
+}
+bool DownContext() {
+    if (!Net().Online() || Net().DownTime() <= 0 || Net().Peers().empty()) return false;
+    return MissionDownContext() || Net().DownEverywhere();
 }
 
 bool Standing(const RemotePlayer& rp) {
@@ -1707,6 +1718,13 @@ bool Standing(const RemotePlayer& rp) {
 bool AnyTeammateUp() {
     for (auto& [id, rp] : Players::Instance().All())
         if (Standing(rp)) return true;
+    return false;
+}
+// outside missions: a teammate standing close enough to come (kFreeRoamReach, the same interior)
+bool TeammateNear(CPlayerPed* me) {
+    for (auto& [id, rp] : Players::Instance().All())
+        if (Standing(rp) && rp.state.area == me->AreaCode() && (rp.state.pos - me->GetPosition()).Length() < kFreeRoamReach)
+            return true;
     return false;
 }
 
@@ -1724,7 +1742,7 @@ void SendDown() {
 // and goes down rather than dies
 bool CanGoDown(CPlayerPed* me) {
     return me && me->Health() <= 0.0f && !g_downed.bledOut && !me->InVehicle() && !g_outOfLives && DownContext() &&
-           AnyTeammateUp();
+           (MissionDownContext() ? AnyTeammateUp() : TeammateNear(me));
 }
 void StartDown() {
     g_downed = {};
@@ -1892,6 +1910,35 @@ void ReviverUpdate(CPlayerPed* me, uint64_t now) {
     }
 }
 
+// outside missions, wanted: a cop on foot beside our downed player for kArrestMs arrests him (busted, as the game has it)
+bool CopArrests(CPlayerPed* me, uint64_t now) {
+    void* wanted = !MissionDownContext() && me->PlayerData() ? me->Wanted() : nullptr;
+    bool copNear = false;
+    if (wanted && Field<int32_t>(wanted, 0x2C) > 0) {  // CWanted::m_nWantedLevel
+        CPoolHeader* pool = PedPool();
+        for (int i = 0; pool && i < pool->size && !copNear; ++i) {
+            auto* p = (CPed*)(pool->objects + (size_t)i * kPedPoolElemSize);
+            copNear = pool->byteMap[i] >= 0 && p->PedType() == PED_TYPE_COP && p->Health() > 0.0f && !p->InVehicle() &&
+                      (p->GetPosition() - me->GetPosition()).Length() < kArrestRange;
+        }
+    }
+    if (!copNear) {
+        g_downed.copMs = 0;
+        return false;
+    }
+    if (!g_downed.copMs) g_downed.copMs = now;
+    if (now - g_downed.copMs < kArrestMs) return false;
+    ReviveHere(me);  // up, the proofs off: the arrest takes a living player
+    g_downed.on = false;
+    g_downed.reviver = 0xFF;
+    SendDown();
+    g_downed = {};
+    CallMethod<0x56E5D0>((void*)&PlayerInfos()[0]);  // CPlayerInfo::ArrestPlayer
+    ui::TheChat().AddSystem(TR("Полиция арестовала вас, пока вы лежали раненым.", "The police arrested you while you were down."));
+    LOGI("Downed: arrested by the police");
+    return true;
+}
+
 void DownUpdate() {
     CPlayerPed* me = FindPlayerPed(0);
     uint64_t now = NowMs();
@@ -1962,6 +2009,7 @@ void DownUpdate() {
         g_downed.aloneMs = 0;
     }
     if (g_downed.leftMs <= 0.0f) return BleedOut("bled out");
+    if (g_downed.sitting && CopArrests(me, now)) return;
     if (now - g_downed.sentMs >= 250) SendDown();
 }
 

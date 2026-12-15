@@ -27,6 +27,16 @@ enum Channel : uint8_t {
     CH_COUNT = 5,
 };
 
+// The players' classes (the host's choice, Welcome::classes; features/classes)
+enum PlayerClass : uint8_t {
+    CLASS_NONE = 0,
+    CLASS_ENFORCER = 1,
+    CLASS_TRIGGERMAN = 2,
+    CLASS_WHEELMAN = 3,
+    CLASS_DOC = 4,
+    CLASS_COUNT = 5,
+};
+
 enum MsgId : uint8_t {
     // ---- client -> server ----
     C_HELLO = 1,
@@ -41,6 +51,7 @@ enum MsgId : uint8_t {
     C_WORLD_NEWGAME = 10,    // host: it plays a new game's prologue (no save of it can exist yet)
     C_WORLD_FOLLOW = 11,     // host: the prologue is over but cannot be saved yet: partners follow in a new game
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
+    C_CLASS = 13,            // u8 PlayerClass: our player's class (the server keeps it by nickname)
 
     // ---- server -> client ----
     S_WELCOME = 20,          // see Welcome
@@ -60,6 +71,7 @@ enum MsgId : uint8_t {
     S_INVITE = 34,           // str invite code for internet play (when the server learned its public address)
     S_WORLD_NEWGAME = 35,    // to a partner: start a new game and join the host where the prologue left it
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
+    S_CLASS = 37,            // u8 id, u8 PlayerClass: a player's class (on joining, everyone's; then each change)
 
     // ---- relayed game messages (client <-> client) ----
     G_FIRST = 64,
@@ -373,6 +385,11 @@ struct Welcome {
     // seconds, for a teammate to revive (0: none, the old get-up beside a partner)
     uint8_t strayDamage = 100;
     uint8_t downTime = 0;
+    bool weaponBalance = false;  // the players' guns have the co-op values (features/weapons), enemies' the game's
+    // hard mode outside story missions too: the downed state (downTime), and tougher police and gangs (enemyHealth, sharpAim)
+    bool downEverywhere = false;
+    bool toughEverywhere = false;
+    bool classes = false;  // the players pick classes (features/classes)
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -403,6 +420,10 @@ struct Welcome {
         w.U8(noHealing);
         w.U8(strayDamage);
         w.U8(downTime);
+        w.Bool(weaponBalance);
+        w.Bool(downEverywhere);
+        w.Bool(toughEverywhere);
+        w.Bool(classes);
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -435,6 +456,10 @@ struct Welcome {
         noHealing = r.Remaining() ? r.U8() : 0;
         strayDamage = r.Remaining() ? r.U8() : 100;
         downTime = r.Remaining() ? r.U8() : 0;
+        weaponBalance = r.Remaining() ? r.Bool() : false;
+        downEverywhere = r.Remaining() ? r.Bool() : false;
+        toughEverywhere = r.Remaining() ? r.Bool() : false;
+        classes = r.Remaining() ? r.Bool() : false;
         return r.Ok();
     }
 };

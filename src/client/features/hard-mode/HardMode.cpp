@@ -3,9 +3,13 @@
 //    multiplies their health once, as they appear, and raises their weapon accuracy. Their copies in the partners'
 //    games shoot for real (Peds.cpp), so the owner marks them (PedSyncState::X_TOUGH) and those copies aim better too.
 //    Friends are left alone: the player's group (Sweet, Ryder) and the Grove Street Families.
-//    So that more health does not make bullet sponges, a headshot still kills with a heavy gun (the Desert Eagle,
-//    shotguns, rifles: the game's own rule), but not with a light one: a pistol's, silenced pistol's or SMG's head hit
-//    counts as a hit to the body for double damage (AdjustHit, from both the owner's own hits and the partners').
+//    With toughEverywhere, outside story missions as well: every game owns the people it made (Population.cpp) and
+//    toughens its own police (with SWAT, FBI and the army: all PED_TYPE_COP) and gang members other than Grove Street's,
+//    once, as they appear; its copies in the others' games are marked as above. Extra enemies stay a mission's.
+//    So that more health does not make bullet sponges, nor a headshot ignore it, a head hit counts as a hit to the body
+//    with more damage: triple with a heavy gun (the Desert Eagle, shotguns, the AK-47 and M4), double with a light one
+//    (pistols, SMGs). The sniper and country rifles keep the game's own headshot, a kill (AdjustHit, from both the owner's
+//    own hits and the partners'). Enemies who are not tough keep the game's headshots.
 //  * extra enemies (extraEnemies, 50 or 100 %): the host's game adds people beside its story mission's attackers. The
 //    mission's script never knows them: they cannot hold it back (its "all dead?" counts its own), and they go with
 //    the mission's end or a cutscene. Only an enemy that is plainly a gunman is copied: made by the story mission, on
@@ -62,7 +66,7 @@ constexpr uintptr_t kRadarTraces = 0xBA86F0;  // CRadar::ms_RadarTrace[175], 0x2
 constexpr int kNumTraces = 175, kBlipChar = 2;
 constexpr uint64_t kAimFirstMs = 250;  // the crosshair on a teammate this long before the trigger: a shot meant for him
 
-std::set<int> g_tough;              // owner: handles of the story mission's enemies made tougher
+std::set<int> g_tough;              // owner: handles of the enemies made tougher (story mission, police and gangs)
 std::set<uint16_t> g_sharpCopies;   // mirror: the copies whose aim was raised here
 std::map<uint8_t, uint8_t> g_seenWanted;  // the others' wanted levels as last seen
 uint64_t g_wantedGraceUntil = 0;
@@ -82,19 +86,31 @@ bool Friend(CPed* p, CPlayerPed* me) {
     return group && me && group == Call<0x5F7E80, void*>(me);
 }
 
-// host: the people its story mission made (PED_MISSION), as they appear
+// outside missions (toughEverywhere): police of every kind and gang members other than Grove Street's
+bool StreetEnemy(CPed* p) {
+    int type = p->PedType();
+    return type == PED_TYPE_COP || (type >= PED_TYPE_GANG1 && type <= PED_TYPE_GANG10 && type != PED_TYPE_GANG2);
+}
+
+// host: the people its story mission made (PED_MISSION), as they appear; every game with toughEverywhere: its own
+// police and gangs
 void ScanEnemies() {
     void* s = Net().IsHost() && ToughOn() ? RunningMission() : nullptr;
-    if (!s || !StoryMission(s)) {
+    bool mission = s && StoryMission(s);
+    bool street = ToughOn() && Net().ToughEverywhere();
+    if (!mission && !street) {
         g_tough.clear();
         return;
     }
+    for (auto it = g_tough.begin(); it != g_tough.end();)  // gone from the world (a handle names its slot's generation)
+        it = GetPed(*it) ? std::next(it) : g_tough.erase(it);
     CPlayerPed* me = FindPlayerPed(0);
     CPoolHeader* pool = PedPool();
     float mult = Net().EnemyHealth() / 100.0f;
     for (int i = 0; pool && i < pool->size; ++i) {
         auto* p = (CPed*)(pool->objects + (size_t)i * kPedPoolElemSize);
-        if (pool->byteMap[i] < 0 || p->IsPlayer() || p->CreatedBy() != 2 /* PED_MISSION */ || p->Health() <= 0.0f) continue;
+        if (pool->byteMap[i] < 0 || p->IsPlayer() || p->Health() <= 0.0f) continue;
+        if (!(mission && p->CreatedBy() == 2 /* PED_MISSION */) && !(street && StreetEnemy(p))) continue;
         if (NetPed* np = Peds::Instance().Find(p); np && np->owner != Net().MyId()) continue;  // another game's copy
         int h = GetPedRef(p);
         if (g_tough.count(h) || Friend(p, me)) continue;
@@ -104,8 +120,12 @@ void ScanEnemies() {
             p->MaxHealth() = std::max(p->MaxHealth(), p->Health());
         }
         if (Net().SharpAim()) Sharpen(p);
-        LOGI("Hard mode: enemy %d (model %d) now has %.0f health, accuracy %d", h, p->ModelIndex(), p->Health(),
-             p->WeaponAccuracy());
+        if (p->CreatedBy() == 2)
+            LOGI("Hard mode: enemy %d (model %d) now has %.0f health, accuracy %d", h, p->ModelIndex(), p->Health(),
+                 p->WeaponAccuracy());
+        else  // the street's: many, quietly
+            LOGD("Hard mode: street enemy %d (model %d, type %d) now has %.0f health, accuracy %d", h, p->ModelIndex(),
+                 p->PedType(), p->Health(), p->WeaponAccuracy());
     }
 }
 
@@ -464,7 +484,18 @@ void AdjustHit(CPed* victim, int weapon, int& damage, int& piece) {
             LOGD("Hard mode: a light gun's headshot (weapon %d) on enemy %d: %d damage, no kill", weapon, GetPedRef(victim),
                  damage);
             break;
-        default:  // the Desert Eagle, shotguns, rifles: the game's own headshot
+        case 24:  // Desert Eagle
+        case 25:  // shotgun (each pellet)
+        case 26:  // sawn-off
+        case 27:  // SPAS-12
+        case 30:  // AK-47
+        case 31:  // M4
+            piece = kPieceTorso;
+            damage *= 3;
+            LOGD("Hard mode: a heavy gun's headshot (weapon %d) on enemy %d: %d damage, no kill", weapon, GetPedRef(victim),
+                 damage);
+            break;
+        default:  // the sniper and country rifles: the game's own headshot, a kill
             break;
     }
 }

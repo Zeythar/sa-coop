@@ -187,7 +187,7 @@ void RenderConnectMenu() {
     float lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), mh = g.LineHeight(FONT_MENU),
           ch = g.LineHeight(FONT_MENU_SMALL), bh = g.LineHeight(FONT_BIG);
     float rowH = lh + 14 * s;
-    float W = 820 * s, H = 1010 * s;  // 320 more than upstream's: the host's hard-mode rows
+    float W = 820 * s, H = 1120 * s;  // 430 more than upstream's: the host's hard-mode and weapon balance rows
     float x = (g.Width() - W) * 0.5f, y = (g.Height() - H) * 0.5f;
     float cx = x + 52 * s, cw = W - 104 * s;
     float room = mh * 1.6f;  // the space beside a menu item's name
@@ -481,6 +481,22 @@ void RenderConnectMenu() {
             std::string down = Cfg().downTime ? Format(TR("Ранен: %d с на помощь", "Downed: %d s to revive"), Cfg().downTime)
                                               : std::string(TR("Ранен: нет", "Downed: off"));
             if (int d = w::Selector("down", cx + half + 20 * s, cy, half, rowH, down)) Cfg().downTime = step(kDown, 4, Cfg().downTime, d);
+            cy += rowH + 12 * s;
+            // hard mode outside story missions too: the downed state; tougher police and gangs
+            if (w::Selector("downwhere", cx, cy, half, rowH,
+                            Cfg().downEverywhere ? TR("Ранение: везде", "Downed: everywhere")
+                                                 : TR("Ранение: только в миссиях", "Downed: missions only")))
+                Cfg().downEverywhere = !Cfg().downEverywhere;
+            if (w::Selector("toughwhere", cx + half + 20 * s, cy, half, rowH,
+                            Cfg().toughEverywhere ? TR("Крепкие враги: везде", "Tough enemies: everywhere")
+                                                  : TR("Крепкие враги: в миссиях", "Tough enemies: missions only")))
+                Cfg().toughEverywhere = !Cfg().toughEverywhere;
+            cy += rowH + 12 * s;
+            w::Checkbox("weapons", cx, cy + (rowH - lh * 0.8f) * 0.5f,
+                        TR("Баланс оружия (враги как были)", "Co-op weapon balance"),
+                        Cfg().weaponBalance);
+            w::Checkbox("classes", cx + half + 20 * s, cy + (rowH - lh * 0.8f) * 0.5f, TR("Классы игроков (выбор в F2)", "Player classes (pick in F2)"),
+                        Cfg().classes);
             cy += rowH + 16 * s;
         }
 
