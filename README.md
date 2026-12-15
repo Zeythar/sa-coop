@@ -1,23 +1,15 @@
-> **This is Zeythar's Hard Mode edition of SA:COOP**, a fork of [Karimov-Akbar/sa-coop](https://github.com/Karimov-Akbar/sa-coop)
-> (MIT license, all credit for the mod itself to its author). It adds host options for a harder co-op game: hard mode
-> (damage, lives, tougher and extra enemies, the downed state and revives, stray bullets, a shared wanted level), the
-> driver's User Track Player streamed to passengers, a co-op weapon balance and player classes
-> ([docs/weapon-balance-draft.md](docs/weapon-balance-draft.md)).
->
-> **Install:** first the original mod's [release 0.3.5](https://github.com/Karimov-Akbar/sa-coop/releases/tag/v0.3.5)
-> as its instructions say, then extract `SA-COOP-update.zip` from [our latest release](https://github.com/Zeythar/sa-coop/releases/latest)
-> into the game folder. **Update:** close the game and run `update-coop.bat` in the game folder. Everyone who plays
-> together needs the same version.
+> **This is the Hard Mode edition of SA:COOP**, a fork of [Karimov-Akbar/sa-coop](https://github.com/Karimov-Akbar/sa-coop)
+> by Zeythar. All credit for the mod itself goes to its author. This edition adds host options for a harder co-op game:
+> see [Hard Mode edition](#hard-mode-edition) for what it adds and [Installation](#installation) for how to get it.
 
 <p align="center">
   <img src="docs/images/logo.png" alt="SA:COOP" width="440">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Karimov-Akbar/sa-coop/releases/latest"><img src="https://img.shields.io/github/v/release/Karimov-Akbar/sa-coop" alt="Release"></a>
-  <a href="https://github.com/Karimov-Akbar/sa-coop/releases"><img src="https://img.shields.io/github/downloads/Karimov-Akbar/sa-coop/total" alt="Downloads"></a>
-  <a href="https://github.com/Karimov-Akbar/sa-coop/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Karimov-Akbar/sa-coop/build.yml?branch=main" alt="Build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Karimov-Akbar/sa-coop" alt="MIT license"></a>
+  <a href="https://github.com/Zeythar/sa-coop/releases/latest"><img src="https://img.shields.io/github/v/release/Zeythar/sa-coop?include_prereleases&label=Hard%20Mode%20edition" alt="Release"></a>
+  <a href="https://github.com/Karimov-Akbar/sa-coop"><img src="https://img.shields.io/badge/fork_of-Karimov--Akbar%2Fsa--coop-blue" alt="Fork of Karimov-Akbar/sa-coop"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/GTA_San_Andreas-1.0_US-orange" alt="GTA San Andreas 1.0 US">
   <a href="https://t.me/cavalier_mods"><img src="https://img.shields.io/badge/News-Telegram-26A5E4?logo=telegram&logoColor=white" alt="News on Telegram"></a>
   <a href="https://dalink.to/itscavalier"><img src="https://img.shields.io/badge/Support_the_project-DonationAlerts-F57507" alt="Support the project"></a>
@@ -36,6 +28,73 @@ on Android. Phones and computers play together.
 The mod's website: [karimov-akbar.github.io/sa-coop-landing](https://karimov-akbar.github.io/sa-coop-landing/).
 
 ![CJ and the partner in a green jacket at a wall they have just tagged](docs/images/hero.jpg)
+
+## Hard Mode edition
+
+Everything this edition adds is a choice of the host, off by default. The host sets it in the F9 window ("Host a
+game" tab) or in the `[connect]` section of `coop\coop.ini`, and every player who joins gets the host's choices. All
+players need the same version of this edition (see [Installation](#installation)).
+
+### Hard mode
+
+| Option | `coop.ini` | What it does |
+|---|---|---|
+| Damage taken | `damage_taken = 100` | the damage the players take, in percent (100, 125, 150, 200 or 300) |
+| Lives | `mission_lives = 0` | the team's lives per story mission: losing the last one fails it (0 = unlimited) |
+| No cheats | `no_cheats = 0` | cheat codes work for nobody, the host included |
+| Enemy health | `enemy_health = 100` | story-mission enemies' health, in percent (100, 150, 200 or 300) |
+| Enemy aim | `sharp_aim = 0` | story-mission enemies aim better |
+| Shared wanted level | `shared_wanted = 0` | a player's new wanted stars reach everybody |
+| More enemies | `extra_enemies = 0` | extra gunmen beside a story mission's attackers, in percent (0, 50 or 100) |
+| Mission healing | `no_healing = 0` | no healing in story missions (1), nor armour (2) |
+| Stray bullets | `stray_damage = 0` | with friendly fire: the share of damage a teammate takes from a bullet meant for someone else, in percent |
+| Downed | `down_time = 30` | a player who falls in a story mission lies downed this many seconds instead of dying (0 = off) |
+
+**Downed and revives.** A player who falls on foot lies wounded and can't move. A teammate who stands beside them and
+holds the enter-car key (F, or Triangle on a gamepad) for 3 seconds gets them up at half health, with no life lost.
+If time runs out, or nobody is left standing, the death goes on as usual. Enemies switch to players still standing.
+
+**Headshots on tough enemies.** So that more health doesn't make bullet sponges, and a headshot doesn't simply ignore
+it, a head hit on a tougher enemy counts as a body hit with more damage: 3× with the Desert Eagle, shotguns, AK-47
+and M4, 2× with pistols and SMGs. The sniper and country rifles still kill with a headshot. Ordinary people keep the
+game's own headshots.
+
+### Outside story missions
+
+| Option | `coop.ini` | What it does |
+|---|---|---|
+| Downed: everywhere | `down_everywhere = 0` | the downed state in free roam too, when a teammate who is standing is within 150 m. A wanted player who lies downed with a cop beside him for 2 seconds is busted |
+| Tough enemies: everywhere | `tough_everywhere = 0` | police (with SWAT, FBI and the army) and every gang except Grove Street get the enemy health and aim above in free roam too. Extra enemies stay in missions |
+
+### Music
+
+The driver's User Track Player plays for the passengers: when the driver listens to their own music, it is streamed
+to everyone in the car. Each player decides in the `[music]` section of `coop\coop.ini`: `share = 0` keeps your
+music to yourself, `hear = 0` plays your own instead of the driver's.
+
+### Co-op weapon balance
+
+`weapon_balance = 0`. With it on, the players' guns get new values so that each one has a role: the AK-47 hits
+harder, the M4 is more precise and reaches further, the sawn-off is devastating up close but useless at range, and so
+on. Enemies keep the game's values. The full table is in [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md).
+
+### Player classes
+
+`classes = 0`. With it on, each player picks a class in the F2 window. Several players may pick the same class, and
+the class can only be switched outside a story mission. The host's server keeps every player's class by nickname,
+and the class shows over each player's name.
+
+| Class | Hitman with |
+|---|---|
+| Enforcer | shotguns, AK-47 |
+| Triggerman | M4, sniper rifle, country rifle, silenced pistol |
+| Wheelman | Micro Uzi, Tec-9, MP5 (two at once) |
+| Street Doc | pistols (two at once), Desert Eagle |
+
+A class's weapons always count at hitman skill, with two in hand where the game allows it. Every other gun counts at
+gangster at most, and a player with no class picked has every gun at gangster at most. Your real skills still grow and
+are saved as usual: with classes off, you have them back. Each class's own ability for the team (such as the
+Triggerman marking targets) is planned; see [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md).
 
 ## What the mod does
 
@@ -250,18 +309,22 @@ for everyone, but only the player who typed the code gets the outfit and the kat
 You need GTA San Andreas version 1.0 US, either clean or a modded build. If your game comes from Steam or the
 Rockstar Games Launcher, downgrade it to 1.0 US first, for example with GTA SA Downgrader.
 
-1. Download `SA-COOP.zip` from the [Releases](../../releases) page and unpack it into the game folder so that
-   `coop.asi`, `install.bat` and the `coop` folder end up next to `gta_sa.exe`.
+1. Download `SA-COOP.zip` of the original mod's [release 0.3.5](https://github.com/Karimov-Akbar/sa-coop/releases/tag/v0.3.5)
+   and unpack it into the game folder so that `coop.asi`, `install.bat` and the `coop` folder end up next to
+   `gta_sa.exe`.
 2. Run `install.bat`. In a clean game it installs an ASI plugin loader, and in a build that already has one (for
    example, the one Widescreen Fix brings) it changes nothing.
-3. Start the game. The SA:COOP window opens in the main menu, and later you can bring it up with F9. Enter your
+3. Download `SA-COOP-update.zip` from [this edition's latest release](https://github.com/Zeythar/sa-coop/releases/latest)
+   and unpack it into the game folder, replacing the files. This brings the Hard Mode edition and its updater.
+4. Start the game. The SA:COOP window opens in the main menu, and later you can bring it up with F9. Enter your
    nickname. To switch the window to English, click EN at the top of it.
 
 The archive also contains a detailed player guide in Russian, `Инструкция.txt`.
 
-To update, unpack the new archive over the old files. Your settings and the partners' progress stay, and you don't
-need to run `install.bat` again. All players need to update: different versions of the mod do not connect to each
-other.
+To update, close the game and run `update-coop.bat` in the game folder. It downloads this edition's latest release,
+checks it, keeps the files it replaces in `coop-update-backup` and installs it. Your settings and the partners'
+progress stay, and you don't need to run `install.bat` again. All players need to update: different versions of the
+mod do not connect to each other, and the server's message says so when they differ.
 
 ## How to play
 
@@ -302,11 +365,12 @@ sees "The server does not answer", even on a home network. If an antivirus remov
 | T | chat: Enter sends a message, Esc closes the chat |
 | B | voice chat while the key is held (the mode is set in the F9 window) |
 | G | get into the nearest car as a passenger, by the nearest door |
+| F (hold) | beside a downed teammate: revive them (3 seconds) |
 | Triangle (hold) | on a gamepad: get in as a passenger |
 | Y / N | yes or no to a question in the middle of the screen (/tp, an invitation, a challenge). In a mission marker the host starts the mission at once with Y, at a mission's objective Y stops the wait for the partners |
 | D-pad right / left | on a gamepad: the same as Y and N |
 | Right mouse button | in a vehicle with a gun: lean out and aim, fire with the left button |
-| F2 | the players: money, giving money and weapons, and with more than two players their numbers and /tp and /tphere by a click |
+| F2 | the players: money, giving money and weapons, with classes on everyone's class and the choice of yours, and with more than two players their numbers and /tp and /tphere by a click |
 | U | animations: emotions, poses, actions, dances, animations for two and your own |
 | F4 | skins: the game's ordinary people and your own |
 | F7 | hide the interface and bring it back |
@@ -352,8 +416,11 @@ section clears everything the mod draws: the chat, the names over the players an
   everything back, as in the normal game.
 - If the host and the partner are both behind a "symmetric" NAT (common with mobile internet), the invite code cannot
   connect them without a relay. Then you need `turn` or port 7788/UDP forwarded to the host's computer.
-- Each player hears their own User Track Player. When the driver plays their own music, the passenger hears
-  their own, or the radio is off for them if they have none.
+- The driver's User Track Player reaches passengers once the driver's next track starts: a track already playing when
+  the game went online is not streamed. A passenger who gets in mid-song may hear a few seconds of silence.
+- This edition does not connect to the original SA:COOP or to SA:COOP for Android: all players need the same version
+  of this edition.
+- The weapon balance, the classes and hard mode outside missions are new and not yet tested much in play.
 - Only `gta_sa.exe` version 1.0 US is supported. The players' builds may differ, but mods that change the story or
   the saves are needed by everyone. If the partner's `data\script\main.scm` differs from the host's, the host's
   world does not load for them, and the mod says so in the chat.

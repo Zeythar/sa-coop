@@ -1,12 +1,15 @@
+> **Это Hard Mode edition SA:COOP**, форк [Karimov-Akbar/sa-coop](https://github.com/Karimov-Akbar/sa-coop) от Zeythar.
+> Всё авторство самого мода принадлежит его автору. Что добавляет эта версия, как её установить и обновлять
+> (`update-coop.bat`), описано в [английском README](README.md#hard-mode-edition). Ниже - описание исходного мода.
+
 <p align="center">
   <img src="docs/images/logo.png" alt="SA:COOP" width="440">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Karimov-Akbar/sa-coop/releases/latest"><img src="https://img.shields.io/github/v/release/Karimov-Akbar/sa-coop" alt="Релиз"></a>
-  <a href="https://github.com/Karimov-Akbar/sa-coop/releases"><img src="https://img.shields.io/github/downloads/Karimov-Akbar/sa-coop/total" alt="Скачивания"></a>
-  <a href="https://github.com/Karimov-Akbar/sa-coop/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Karimov-Akbar/sa-coop/build.yml?branch=main" alt="Сборка"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Karimov-Akbar/sa-coop" alt="Лицензия MIT"></a>
+  <a href="https://github.com/Zeythar/sa-coop/releases/latest"><img src="https://img.shields.io/github/v/release/Zeythar/sa-coop?include_prereleases&label=Hard%20Mode%20edition" alt="Релиз"></a>
+  <a href="https://github.com/Karimov-Akbar/sa-coop"><img src="https://img.shields.io/badge/fork_of-Karimov--Akbar%2Fsa--coop-blue" alt="Форк Karimov-Akbar/sa-coop"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="Лицензия MIT"></a>
   <img src="https://img.shields.io/badge/GTA_San_Andreas-1.0_US-orange" alt="GTA San Andreas 1.0 US">
   <a href="https://t.me/cavalier_mods"><img src="https://img.shields.io/badge/%D0%9D%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8-Telegram-26A5E4?logo=telegram&logoColor=white" alt="Новости в Telegram"></a>
   <a href="https://dalink.to/itscavalier"><img src="https://img.shields.io/badge/%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C_%D0%BF%D1%80%D0%BE%D0%B5%D0%BA%D1%82-DonationAlerts-F57507" alt="Поддержать проект"></a>
