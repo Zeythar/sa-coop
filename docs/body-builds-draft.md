@@ -53,3 +53,17 @@ slowing a skin's own animations.
 A skin runs nearly as fast as CJ and sprints at half to two thirds of his speed: the skin buff went from 10% to 15%.
 Fat's cost to CJ is still to measure (a fat CJ save in slot 3).
 
+## Measured again (19.12.2026, sprint taps counted, a flat street, 30 fps)
+
+| Skin | Jog lean / fat | Held sprint lean / fat | Tapped sprint lean / fat |
+|---|---|---|---|
+| CJ (0) | 5.4 / 4.2 (-22%) | 11.0 / 7.8 (-29%) | 14.3 / 10.1 (-29%) |
+| SWAT (285) | 5.3 / 5.3 | 6.3 / 6.3 | 7.6 / out of breath |
+| WMOICE (264) | 4.8 / 4.8 | 6.3 / 6.3 | 8.0 / 8.2 |
+| gfam1, female (19996) | 4.8 / 4.8 | 5.0 / 5.0 | 6.5 / 6.5 |
+
+Lean is fat 0, muscle 860; fat is fat 1000, muscle 0; stamina 250 in both. The earlier 11.4 m/s skin sprints were downhill.
+Tapping helps everyone by 20-30%, so skins sprint at about half of CJ's speed either way. Only CJ has fat animations:
+fat cost a skin nothing. **Built:** a fat skin's run and sprint animations go slower by half of CJ's cost, 11% and 15%
+at fat 1000, scaled like the buffs (nothing under fat 500), for our own ped and the teammates' copies.
+

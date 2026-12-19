@@ -24,6 +24,10 @@ constexpr uintptr_t kStatsBlock = 0xB79000, kFloatStats = 0x380;  // CStats::Sta
 constexpr int kFat = 21, kStamina = 22, kMuscle = 23;               // STAT_FAT, STAT_STAMINA, STAT_MUSCLE: 0..1000
 constexpr float kHeavy = 0.20f, kSkin = 0.15f, kMuscleRevive = 0.25f, kMuscleBlow = 0.15f, kStaminaBleed = 0.5f;
 constexpr float kNeverTired = 150.0f;  // CPlayerPedData::m_fTimeCanRun kept at least this: the sprint never ends
+// A fat skin slows by half what fat costs CJ (measured, 19.12.2026: -22% running, -29% sprinting; a skin has no fat
+// animations of its own and lost nothing): its run and sprint animations go this much slower at the top of fat.
+constexpr float kFatRun = 0.11f, kFatSprint = 0.15f;
+constexpr uint32_t kAnimRun = 1, kAnimSprint = 2;  // ANIM_ID_RUN, ANIM_ID_SPRINT
 
 float g_own[3] = {};  // fat, stamina, muscle: ours, as read before the frame's processing
 bool g_notCj = false;
@@ -74,6 +78,46 @@ void LogSpeed(CPlayerPed* me, uint64_t now) {
     g_burst = {state, 0.0f, now, pressed ? 1 : 0};
 }
 
+// A ped moves by its animations, so a slower animation is a slower ped. The game may set an animation's speed again
+// (the sprint's, by the taps) or leave it: what is there and not ours is the game's, and ours is that times the factor.
+struct Slowed {
+    void* ped = nullptr;
+    float written[2] = {-1.0f, -1.0f};  // run, sprint: the speed we last set
+    float grade = 0.0f;                  // the fat grade it was set by
+    uint32_t frame = 0;                  // the last frame it was seen: one not seen since (gone, or in CJ) is let go
+};
+Slowed g_slowed[8];
+uint32_t g_frame = 0;
+
+void SlowAnims(CPed* ped, float fat) {
+    float grade = Grade(fat);
+    Slowed* slot = nullptr;
+    for (Slowed& s : g_slowed)
+        if (s.ped == ped) slot = &s;
+    if (!slot) {
+        if (grade <= 0.0f) return;
+        for (Slowed& s : g_slowed)
+            if (!s.ped && !slot) slot = &s;
+        if (!slot) return;
+        *slot = {ped};
+    }
+    const uint32_t ids[2] = {kAnimRun, kAnimSprint};
+    const float cost[2] = {kFatRun, kFatSprint};
+    for (int i = 0; i < 2; ++i) {
+        void* as = Call<0x4D68B0, void*>(ped->RwObject(), ids[i]);  // RpAnimBlendClumpGetAssociation(clump, id)
+        if (!as) {
+            slot->written[i] = -1.0f;
+            continue;
+        }
+        float& speed = Field<float>(as, 0x24);  // CAnimBlendAssociation::m_fSpeed
+        float base = speed == slot->written[i] && slot->written[i] >= 0.0f ? speed / (1.0f - cost[i] * slot->grade) : speed;
+        slot->written[i] = speed = base * (1.0f - cost[i] * grade);
+    }
+    slot->grade = grade;
+    slot->frame = g_frame;
+    if (grade <= 0.0f) *slot = {};
+}
+
 class Body : public Module {
 public:
     const char* Name() const override { return "Body"; }
@@ -88,6 +132,14 @@ public:
         CPlayerPed* me = FindPlayerPed(0);
         if (!me) return;
         LogSpeed(me, NowMs());
+        if (Net().BodyBuilds()) {
+            ++g_frame;
+            if (g_notCj && me->RwObject()) SlowAnims(me, g_own[0]);
+            for (auto& [id, rp] : Players::Instance().All())
+                if (rp.ped && rp.ped->ModelIndex() != 0 && rp.ped->RwObject()) SlowAnims(rp.ped, PeerStat(id, kFat));
+            for (Slowed& s : g_slowed)
+                if (s.ped && s.frame != g_frame) s = {};
+        }
         // a skin but CJ's never tires (the copies elsewhere sprint as long as their owner: SprintKeep.h)
         if (Net().BodyBuilds() && g_notCj && me->PlayerData()) {
             float& energy = Field<float>(me->PlayerData(), 0x18);  // CPlayerPedData::m_fTimeCanRun
