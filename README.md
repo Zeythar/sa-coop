@@ -111,6 +111,43 @@ The class ability key is the middle mouse button by default (changeable under F9
 
 See [docs/weapon-balance-draft.md](docs/weapon-balance-draft.md) for the plan.
 
+### Body builds
+
+`body_builds = 0`. With it on, CJ's fat, muscle and stamina become two builds that compete, and the other skins get
+a buff for moving slower than CJ:
+
+- **Heavy** (fat): up to 20% less damage, and stands up to half of the knockdowns that would floor him.
+- **Athlete** (muscle and stamina): muscle revives teammates up to 25% faster and hits harder; stamina bleeds out up to
+  50% slower when downed, and swims and climbs faster.
+- **Skins other than CJ** never tire sprinting and take 15% less damage: they keep their own animations, which sprint
+  at about half CJ's speed. Fat slows them by half of what it costs CJ.
+
+Each bonus grows from half of the stat to its full value, and all damage reductions together stop at 40%. The rules
+and the measurements behind them are in [docs/body-builds-draft.md](docs/body-builds-draft.md).
+
+### The host's own content: skins, CLEO scripts and cars
+
+The host can share files with everyone who joins, the way Source games send a server's custom content: they download
+before the world loads, and a progress line shows while they come. Put them into `coop\server-content\` next to the
+server:
+
+| Folder | What goes there | What the players get |
+|---|---|---|
+| `skins\` | a skin's `.dff` and `.txd` of one name | the skin in the F4 window's "server-skins" pack |
+| `scripts\` | a CLEO script (`.cs`) and the `.ini` files it reads | the script runs while they are on this server |
+| `cars\` | a car mod's `.dff` and `.txd`, named after the game's car it replaces (`infernus.dff`), and a `handling.cfg` with the mods' handling lines | that car looks and drives as the mod's while they are on this server |
+
+- Names may hold Latin letters, digits, spaces, `_` and `-`. Files are up to 32 MB each and 400 MB in all.
+- A player who leaves the server has the game's own cars back, and the server's scripts stop: nothing is put into the
+  game's own folders, except a script's `.ini` in `cleo\` (never over a player's own file).
+- Each car file is checked before the game reads it. A car that is in use when the files arrive changes the next time
+  the game loads it.
+- CLEO scripts need CLEO 5: `update-coop.bat` installs it from [CLEO's own release](https://github.com/cleolibrary/CLEO5)
+  (MIT license) when the game has none.
+- A player who doesn't want any of it sets `download_skins = 0` in the `[connect]` section of `coop\coop.ini`.
+- Share only mods whose authors allow it, and only with servers you trust: a CLEO script can do anything the game can.
+  This edition ships none of these files itself.
+
 ## What the mod does
 
 ### The story together
@@ -326,7 +363,7 @@ for everyone, but only the player who typed the code gets the outfit and the kat
 You need GTA San Andreas version 1.0 US, either clean or a modded build. If your game comes from Steam or the
 Rockstar Games Launcher, downgrade it to 1.0 US first, for example with GTA SA Downgrader.
 
-1. Download `SA-COOP-update.zip` from [this edition's latest release](https://github.com/Zeythar/sa-coop/releases/latest)
+1. Download `SA-COOP-hm.zip` from [this edition's latest release](https://github.com/Zeythar/sa-coop/releases/latest)
    and unpack it into the game folder so that `coop.asi`, `install.bat` and the `coop` folder end up next to
    `gta_sa.exe`. It is the whole mod (the original 0.3.6 with this edition's changes): nothing else is needed.
 2. Run `install.bat`. In a clean game it installs an ASI plugin loader, and in a build that already has one (for
@@ -549,6 +586,8 @@ inside and why it is built this way is described in [docs/ARCHITECTURE.md](docs/
   Triads, Italian and Russian Mafia and Angels of Death MC gangs of wizvich's pack with assets by CemeteryBlunts, SlingShot753,
   TylerNixon, DannyMODS, OgGato, DanXVII, MinnieMan121249, Persh, Stacks, Exocemetry, Jeansowaty and Thiago555aug
   ([LibertyCity](https://libertycity.net/files/gta-san-andreas/240761-criminal-peds-vary.html)).
+- [CLEO 5](https://github.com/cleolibrary/CLEO5) (MIT license) is not part of the package: `update-coop.bat` downloads
+  it from CLEO's own release, checked by its SHA-256, for the CLEO scripts a host can share.
 - Engine addresses and structures were checked against [gta-reversed](https://github.com/gta-reversed/gta-reversed)
   and [plugin-sdk](https://github.com/DK22Pac/plugin-sdk).
 
