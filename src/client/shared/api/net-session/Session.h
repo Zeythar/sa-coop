@@ -40,6 +40,8 @@ public:
     uint8_t MyId() const { return m_myId; }
     uint8_t HostId() const { return m_hostId; }
     const std::string& FailReason() const { return m_failReason; }
+    // the last session ended by the network: no kick, no stop of the server, not our own leaving
+    bool Dropped() const { return m_dropped; }
     const std::string& ServerName() const { return m_serverName; }
     bool FriendlyFire() const { return Online() && m_friendlyFire; }  // the host let the players hurt each other
     bool PartnerTeleport() const { return m_partnerTeleport; }  // the host let its partners use /tp and /tphere
@@ -104,6 +106,7 @@ private:
     NetClient m_net;
     State m_state = State::Offline;
     std::string m_failReason;
+    bool m_dropped = false;
     std::string m_nick, m_password, m_hostToken;
     uint32_t m_connection = 0;  // counts Disconnect(): Update tells its own connection's end from a later one's
     uint8_t m_myId = 255, m_hostId = 255;

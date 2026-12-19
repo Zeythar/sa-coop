@@ -185,7 +185,9 @@ seen by the other players.
 Each player drives on their own or rides as a passenger with another. On the Shamal and other planes without passenger
 seats, and on helicopters and boats with no seat left, the G key takes you aboard with the driver: on a boat you sit on
 its seats and stand up to shoot in the gun's view (the camera change key), on a plane the first one sits beside the
-pilot, and the enter key takes you off, out of a plane in the air with a parachute. A passenger can
+pilot, and the enter key takes you off, out of a plane in the air with a parachute. Standing in a pickup's bed, the G
+key ties you on there: you ride at any speed and can shoot, and the enter key lets go. In the gun's view, in a bed or on
+a boat, the weapon keys switch weapons. A passenger can
 shoot from the window: the right mouse button leans out with the gun, the left one fires. A passenger fires the RPG and the heat-seeking
 launcher that way too, only without the lock-on. The driver also aims and fires anywhere while holding the right
 mouse button, on a motorbike as well. Everyone in a car hears one radio: the driver changes the station, and the
@@ -313,8 +315,8 @@ partner's head you see their health, armour, weapon and wanted stars, shown over
 Turf wars near the host are the host's, and all players' kills of rival gang members provoke them. A partner more
 than 100 m from the host can start a war of their own, and the host sees in the chat which district it is for and how
 it ended. Cheats for the weather, traffic, pedestrians and game speed work for everyone, while weapon, money and
-health cheats only work for the player who typed them. The host can forbid cheat codes to the partners with a box
-in the F9 window. Theme cheats such as the beach party change the pedestrians
+health cheats only work for the player who typed them. The host can allow cheat codes to everyone, to the host
+only, or to nobody, under Game rules in the F9 window. Theme cheats such as the beach party change the pedestrians
 for everyone, but only the player who typed the code gets the outfit and the katana.
 
 ![The players' chat and the name tag over another player with their health and weapon](docs/images/chat.jpg)
@@ -324,17 +326,16 @@ for everyone, but only the player who typed the code gets the outfit and the kat
 You need GTA San Andreas version 1.0 US, either clean or a modded build. If your game comes from Steam or the
 Rockstar Games Launcher, downgrade it to 1.0 US first, for example with GTA SA Downgrader.
 
-1. Download `SA-COOP.zip` of the original mod's [release 0.3.5](https://github.com/Karimov-Akbar/sa-coop/releases/tag/v0.3.5)
+1. Download `SA-COOP-update.zip` from [this edition's latest release](https://github.com/Zeythar/sa-coop/releases/latest)
    and unpack it into the game folder so that `coop.asi`, `install.bat` and the `coop` folder end up next to
-   `gta_sa.exe`.
+   `gta_sa.exe`. It is the whole mod (the original 0.3.6 with this edition's changes): nothing else is needed.
 2. Run `install.bat`. In a clean game it installs an ASI plugin loader, and in a build that already has one (for
    example, the one Widescreen Fix brings) it changes nothing.
-3. Download `SA-COOP-update.zip` from [this edition's latest release](https://github.com/Zeythar/sa-coop/releases/latest)
-   and unpack it into the game folder, replacing the files. This brings the Hard Mode edition and its updater.
-4. Start the game. The SA:COOP window opens in the main menu, and later you can bring it up with F9. Enter your
+3. Start the game. The SA:COOP window opens in the main menu, and later you can bring it up with F9. Enter your
    nickname. To switch the window to English, click EN at the top of it.
 
-The archive also contains a detailed player guide in Russian, `Инструкция.txt`.
+The archive also contains the original mod's guide for players: `Guide.txt` in English and `Инструкция.txt` in Russian.
+It describes the original mod's launcher, which this edition doesn't use.
 
 To update, close the game and run `update-coop.bat` in the game folder. It downloads this edition's latest release,
 checks it, keeps the files it replaces in `coop-update-backup` and installs it. Your settings and the partners'
@@ -348,6 +349,11 @@ already in the game, the server is created from the current game. Beside the pas
 play: 2, 3 or 4. The "Friendly fire" checkbox above the button lets the players hurt each other. A couple of seconds
 later the window shows a code like `XXXXX-XXXXX-XXXXX-XXXXX`, which the host sends to the friends. The code contains the host's
 external IP address, so only send it to the people you play with.
+
+Instead of the code the host can send a link: the same window has "Copy the link". The friend opens it in a browser and
+clicks "Open in SA:COOP", and the host lets them in with Y. The link holds neither the code nor the host's address, and it
+works until the host creates the game anew. It opens on a PC where the launcher has been run at least once and on an
+Android phone.
 
 The friend opens the "Join a game" tab, pastes the code and clicks "Connect". After that, the host's world loads
 on the friend's side. A friend in the same network can type the address from the "In the same network" line under the
@@ -363,9 +369,23 @@ appears next to him, and there is a bike for the friend too. The friend's money,
 over in a new game too. When the host goes back to an older save, the friend has everything they had in that game.
 When the host loads a save, the friend's weapons become what they were at that save.
 
-You don't need Hamachi or Radmin. The server opens its port through UPnP or punches through NAT. If neither works
-with your internet providers, the host can turn on a relay with the `turn` line in `coop\server.ini`, as the
-guide describes.
+You don't need Hamachi or Radmin. The server opens its port through UPnP or punches through NAT. The code tries every
+way to the host at once: the same home network, the address inside the provider's network, the internet, and a
+Radmin VPN or ZeroTier network if both players are in one. It takes the fastest of them. If nothing gets through
+directly, the game goes through ZeroTier's servers by itself: ZeroTier is built into the mod, there is nothing to
+install. If even that fails, the host can turn on a relay with the `turn` line in `coop\server.ini`, as the guide
+describes.
+If the connection drops in the middle of the game, the friend's game reconnects by itself within a minute. A friend
+who left the game or closed it comes back from the F9 window: "Back to <host>" on the "Join a game" tab joins the last
+game again with no code, as long as the host has not created the game anew. "Open games" next to it lists the games
+whose hosts let strangers in, as the launcher does.
+
+With Steam running on both computers, there is no code to send at all: the host presses "Invite through Steam" in the
+F9 window and picks the friend, the friend accepts the invite in Steam, and the friend's game joins by itself, the way
+found by Steam. An open launcher takes the invite too and starts the game itself. With neither the launcher nor the game
+open, Steam starts its own "Spacewar" game instead. Steam knows the mod as Valve's test application Spacewar, so the
+profile shows "Spacewar" while the launcher or the game is open. It can be turned off in the launcher's settings or with
+`[steam] enabled = 0` in `coop\coop.ini`.
 
 When the host creates a game, the mod checks Windows Firewall. If it would keep friends from the server, Windows
 asks to allow changes, and after "Yes" the mod allows `coop-server.exe` on every network. Without that the friend
@@ -379,14 +399,14 @@ sees "The server does not answer", even on a home network. If an antivirus remov
 | F9 | the SA:COOP window |
 | T | chat: Enter sends a message, Esc closes the chat |
 | B | voice chat while the key is held (the mode is set in the F9 window) |
-| G | get into the nearest car as a passenger, by the nearest door |
+| G | get into the nearest car as a passenger, by the nearest door, or hold on to the car you stand on |
 | F (hold) | beside a downed teammate: revive them (3 seconds) |
 | Triangle (hold) | on a gamepad: get in as a passenger |
 | Y / N | yes or no to a question in the middle of the screen (/tp, an invitation, a challenge). In a mission marker the host starts the mission at once with Y, at a mission's objective Y stops the wait for the partners |
 | D-pad right / left | on a gamepad: the same as Y and N |
 | Right mouse button | in a vehicle with a gun: lean out and aim, fire with the left button |
 | Middle mouse button | the class ability: the Triggerman marks the enemy he aims at, the Street Doc heals a teammate beside him. Right stick click on a gamepad |
-| F2 | the players: money, giving money and weapons, with classes on everyone's class and the choice of yours, and with more than two players their numbers and /tp and /tphere by a click |
+| F2 | the players: money, giving money and weapons, the volume of each player's voice (0-200 %, mute), with classes on everyone's class and the choice of yours, and with more than two players their numbers and /tp and /tphere by a click |
 | U | animations: emotions, poses, actions, dances, animations for two and your own |
 | F4 | skins: the game's ordinary people and your own |
 | F7 | hide the interface and bring it back |
@@ -431,11 +451,14 @@ section clears everything the mod draws: the chat, the names over the players an
 - Whatever gets knocked down or broken on the streets stays that way for a few minutes, then the map puts
   everything back, as in the normal game.
 - If the host and the partner are both behind a "symmetric" NAT (common with mobile internet), the invite code cannot
-  connect them without a relay. Then you need `turn` or port 7788/UDP forwarded to the host's computer.
+  connect them without a relay. Then you need `turn` or port 7788 (UDP and TCP) forwarded to the host's computer.
+  When the host can be reached but its UDP replies do not get to the friend, the game connects over TCP on the same
+  port by itself.
 - The driver's User Track Player reaches passengers once the driver's next track starts: a track already playing when
   the game went online is not streamed. A passenger who gets in mid-song may hear a few seconds of silence.
 - This edition does not connect to the original SA:COOP or to SA:COOP for Android: all players need the same version
-  of this edition.
+  of this edition. Don't use the original mod's launcher (`SA-COOP.exe`) for this edition: it installs the original
+  mod's releases and would replace this edition with the next one. If you have it, turn its automatic updates off.
 - The weapon balance, the classes and hard mode outside missions are new and not yet tested much in play.
 - Only `gta_sa.exe` version 1.0 US is supported. The players' builds may differ, but mods that change the story or
   the saves are needed by everyone. If the partner's `data\script\main.scm` differs from the host's, the host's
@@ -471,11 +494,11 @@ python tools/i18n_check.py     # checks that every text of the game has its Engl
 ```
 
 GitHub Actions builds every push and keeps the archive in the build artifacts. A tag like `v0.2.0` publishes a
-release with `SA-COOP.zip` attached.
+release with `SA-COOP.zip` and the launcher `SA-COOP.exe` attached.
 
 ## Project layout
 
-The sources follow Feature-Sliced Design. Each of the three programs is a separate application with the layers
+The sources follow Feature-Sliced Design. Each of the four programs is a separate application with the layers
 `app`, `pages`, `widgets`, `features`, `entities` and `shared`, and the code they share lives in `src/common`.
 
 ```
@@ -489,7 +512,8 @@ src/
 │   └── shared/    engine wrappers, network, drawing and input, config
 ├── server/        coop-server.exe, the server for 2 to 4 players
 ├── loader/        vorbisFile.dll, the ASI loader for a clean game
-└── common/        protocol, network, log and utilities for all three
+├── launcher/      SA-COOP.exe, the launcher: installs and updates the mod, starts the game, lists open games
+└── common/        protocol, network, log and utilities for all four
 ```
 
 A layer only includes the layers below it and its own slice, which `tools/fsd_check.py` checks. How the mod works

@@ -36,6 +36,11 @@ struct ClientConfig {
     bool toughEverywhere = false; // host, hard mode: tougher police and gangs outside story missions too
     bool classes = false;         // host: the players pick classes (features/classes)
     int maxPlayers = 2;           // host: how many play, 2 to 4
+    bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
+    // partner: the last game it got into (F9's «Вернуться»): the host's name and what the join took. Apart from host and
+    // password, which every attempt writes, a code typed wrong among them
+    std::string lastHost, lastJoin, lastPassword;
+    int lastPort = 7788;
 
     // [game]
     bool windowed = false;
@@ -71,6 +76,11 @@ struct ClientConfig {
     // [music]
     bool shareMusic = true;           // our User Track Player goes to the passengers of the car we drive
     bool hearMusic = true;            // the User Track Player of the driver of the car we ride in plays here
+    // [discord]
+    bool discordStatus = true;        // enabled: the player's status in Discord (features/discord)
+    // [steam]
+    bool steamWay = true;             // enabled: invites and joins through Steam as Spacewar (features/steam-join)
+    bool steamOverlay = true;         // overlay: Steam's overlay in the game; off by itself after a start it did not live
 
     // [keys]
     int chatKey = 0x54;               // T
