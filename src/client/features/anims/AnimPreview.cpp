@@ -545,7 +545,11 @@ void Draw() {
             }
             States::Set(8, 1);   // the bodies write their depth
             States::Set(12, 0);  // and blend only where their materials ask
+            // seen from the front only (rwCULLMODECULLBACK), as the game draws a ped (CEntity's m_bBackfaceCulled): a skin with
+            // a drawn outline has a black shell turned inside out round it, and was all black here (19.12)
+            States::Set(20, 2);
             for (int i = 0; i < bodies; ++i) Call<0x749B70>(g_body[i].clump, (void*)&RenderAtomic, nullptr);  // RpClumpForAllAtomics
+            States::Set(20, 1);
             if (thing && Field<uint8_t>(thing, 0) == 2) Call<0x749B70>(thing, (void*)&RenderAtomic, nullptr);
             else if (thing) RenderAtomic(thing, nullptr);
         }
