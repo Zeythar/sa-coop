@@ -9,7 +9,7 @@
 
 namespace coop::skins {
 
-enum Group : uint8_t { MEN, WOMEN, GANGS, SERVICE, PACKS, OWN, GROUPS };
+enum Group : uint8_t { MEN, WOMEN, GANGS, SERVICE, PACKS, SERVER, OWN, GROUPS };
 
 struct Skin {
     int model = 0;     // the game's ped model (0 for an own skin: its number is given when it loads)

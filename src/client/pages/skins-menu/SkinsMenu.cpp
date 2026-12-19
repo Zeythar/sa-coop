@@ -227,6 +227,8 @@ void RenderSkinsMenu() {
     if (!n && g_group == skins::PACKS)
         g.Text(FONT_SMALL, cx, cy + 6 * s, TR("В папке coop\\skinpacks нет паков скинов.", "There are no skin packs in coop\\skinpacks."),
                kSaMuted, TEXT_SHADOW);
+    if (!n && g_group == skins::SERVER)
+        g.Text(FONT_SMALL, cx, cy + 6 * s, TR("Сервер не раздаёт скинов.", "This server shares no skins."), kSaMuted, TEXT_SHADOW);
     if (!n && g_group == skins::OWN)
         g.Text(FONT_SMALL, cx, cy + 6 * s, TR("Положите файлы .dff и .txd с одним именем в папку coop\\skins.", "Put a .dff and a .txd of one name into coop\\skins."),
                kSaMuted, TEXT_SHADOW);

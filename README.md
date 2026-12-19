@@ -125,7 +125,7 @@ a buff for moving slower than CJ:
 Each bonus grows from half of the stat to its full value, and all damage reductions together stop at 40%. The rules
 and the measurements behind them are in [docs/body-builds-draft.md](docs/body-builds-draft.md).
 
-### The host's own content: skins, CLEO scripts and cars
+### The host's own content: skins, CLEO scripts, cars and sounds
 
 The host can share files with everyone who joins, the way Source games send a server's custom content: they download
 before the world loads, and a progress line shows while they come. Put them into `coop\server-content\` next to the
@@ -133,11 +133,12 @@ server:
 
 | Folder | What goes there | What the players get |
 |---|---|---|
-| `skins\` | a skin's `.dff` and `.txd` of one name | the skin in the F4 window's "server-skins" pack |
+| `skins\` | a skin's `.dff` and `.txd` of one name | the skin in the F4 window's "Server" tab; a `peds.ide` with the skins' lines gives them their own walk and voice |
 | `scripts\` | a CLEO script (`.cs`) and the `.ini` files it reads | the script runs while they are on this server |
 | `cars\` | a car mod's `.dff` and `.txd`, named after the game's car it replaces (`infernus.dff`), and a `handling.cfg` with the mods' handling lines | that car looks and drives as the mod's while they are on this server |
+| `sounds\` | a car's engine as `.wav` files (`infernus-idle.wav`, `-rev`, `-accel`, `-cruise`, `-decel`), or any sound effect of the game's by its bank and number (`genrl_137_001.wav`) | they hear it in place of the game's while they are on this server |
 
-- Names may hold Latin letters, digits, spaces, `_` and `-`. Files are up to 32 MB each and 400 MB in all.
+- Names may hold Latin letters, digits, spaces, `_` and `-`. Files are up to 32 MB each and 400 MB or 200 files in all.
 - A player who leaves the server has the game's own cars back, and the server's scripts stop: nothing is put into the
   game's own folders, except a script's `.ini` in `cleo\` (never over a player's own file).
 - Each car file is checked before the game reads it. A car that is in use when the files arrive changes the next time

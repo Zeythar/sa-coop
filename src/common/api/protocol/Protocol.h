@@ -19,14 +19,15 @@ constexpr uint8_t kServerId = 255;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
 // The host's shared content (coop\server-content, sent to each joining player: features/server-content). A file's name
-// is its folder and its own name: "skins/bigfoot.dff" (a .dff with a .txd of one name), "scripts/fabx drift.cs" (a CLEO
+// is its folder and its own name: "skins/bigfoot.dff" (a .dff with a .txd of one name; "skins/peds.ide",
+// their lines: who walks and speaks how), "scripts/fabx drift.cs" (a CLEO
 // script, or the .ini it reads), "cars/infernus.dff" (a car replacer: a .dff with a .txd, named after the game's car;
 // "cars/handling.cfg", their handling lines), "sounds/infernus-idle.wav" (a sound in place of the game's). The name in lower case: letters, digits, ' ', '_', '-'. Files and totals
 // are bounded on both ends (a car's textures in high detail take some 10-20 MB).
 constexpr uint32_t kContentMaxFile = 32u << 20, kContentMaxTotal = 400u << 20;
 constexpr size_t kContentMaxFiles = 200, kContentMaxName = 48;
 inline bool ContentNameOk(const std::string& n) {
-    const char* exts[4][3] = {{".dff", ".txd", ".dff"}, {".cs", ".ini", ".cs"}, {".dff", ".txd", ".cfg"}, {".wav", ".wav", ".wav"}};
+    const char* exts[4][3] = {{".dff", ".txd", ".ide"}, {".cs", ".ini", ".cs"}, {".dff", ".txd", ".cfg"}, {".wav", ".wav", ".wav"}};
     const char* dirs[4] = {"skins/", "scripts/", "cars/", "sounds/"};
     for (int k = 0; k < 4; ++k) {
         size_t d = strlen(dirs[k]);
@@ -36,6 +37,7 @@ inline bool ContentNameOk(const std::string& n) {
         if (dot == std::string::npos || dot == 0 || dot > kContentMaxName) return false;
         std::string ext = file.substr(dot);
         if (ext != exts[k][0] && ext != exts[k][1] && ext != exts[k][2]) return false;
+        if (ext == ".ide" && file != "peds.ide") return false;
         if (ext == ".cfg" && file != "handling.cfg") return false;
         for (size_t i = 0; i < dot; ++i) {
             char c = file[i];

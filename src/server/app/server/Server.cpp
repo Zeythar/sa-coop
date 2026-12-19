@@ -1133,7 +1133,8 @@ void Server::LoadContent() {
     };
     for (auto& f : found) {
         bool car = f.name.compare(0, 5, "cars/") == 0;
-        bool skin = f.name.compare(0, 6, "skins/") == 0 || (car && f.name.size() > 4 && f.name.compare(f.name.size() - 4, 4, ".cfg") != 0);
+        bool lines = f.name == "skins/peds.ide";
+        bool skin = (f.name.compare(0, 6, "skins/") == 0 && !lines) || (car && f.name.size() > 4 && f.name.compare(f.name.size() - 4, 4, ".cfg") != 0);
         std::string ext = f.name.substr(f.name.size() >= 4 ? f.name.size() - 4 : 0);
         if (skin && ext == ".txd") continue;  // with its .dff
         const Found* txd = skin ? find(f.name.substr(0, f.name.size() - 4) + ".txd") : nullptr;
@@ -1149,7 +1150,7 @@ void Server::LoadContent() {
             continue;
         }
         if (!take(f) || (txd && !take(*txd))) continue;
-        ++(car ? cars : skin ? skins : f.name.compare(0, 7, "sounds/") == 0 ? sounds : scripts);
+        if (!lines) ++(car ? cars : skin ? skins : f.name.compare(0, 7, "sounds/") == 0 ? sounds : scripts);
     }
     if (!m_content.empty())
         LOGI("server-content: раздаём %zu скинов, %zu файлов скриптов, %zu файлов машин и %zu звуков (%llu КБ)", skins, scripts, cars, sounds,

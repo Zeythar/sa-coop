@@ -144,10 +144,27 @@ bool NameBefore(const std::string& a, const std::string& b) {
     return a.size() - i < b.size() - j;
 }
 
+// the host's own (features/server-content): "homer simpson.dff" is shown as Homer Simpson, in a tab of their own (19.12:
+// after the packs' 266 rows nobody found them)
+const char kServerPack[] = "server-skins";
+std::string TitleCase(std::string s) {
+    bool start = true;
+    for (char& c : s) {
+        if (c == '_') c = ' ';
+        if (start) c = (char)toupper((unsigned char)c);
+        start = c == ' ' || c == '-';
+    }
+    return s;
+}
+
 void AddPacked() {
     std::vector<std::pair<int, Skin>> rows;  // by the pack's place
     for (const std::string& key : skin::PackSkins()) {
         std::string folder = key.substr(0, key.find('/')), shown = key.substr(key.find('/') + 1);
+        if (folder == kServerPack) {
+            rows.push_back({(int)std::size(kPacks) + 1, {0, SERVER, TitleCase(shown), key}});
+            continue;
+        }
         int place = (int)std::size(kPacks);
         for (int i = 0; i < (int)std::size(kPacks); ++i)
             if (folder == kPacks[i]) place = i;
@@ -379,6 +396,7 @@ const char* GroupName(Group g) {
         case GANGS: return TR("Банды", "Gangs");
         case SERVICE: return TR("Служба", "Service");
         case PACKS: return TR("Паки", "Packs");
+        case SERVER: return TR("Сервер", "Server");
         case OWN: return TR("Свои", "Own");
         default: return "";
     }
