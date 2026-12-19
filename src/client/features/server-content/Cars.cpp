@@ -203,7 +203,7 @@ bool OpenArchive(const std::wstring& path) {
         WideCharToMultiByte(CP_ACP, 0, path.c_str(), -1, nullptr, 0, nullptr, nullptr);
         int n = WideCharToMultiByte(CP_ACP, 0, path.c_str(), (int)path.size(), ansi.data(), (int)ansi.size(), nullptr, nullptr);
         ansi.resize(n > 0 ? n : 0);
-        h = Call<0x4067B0, int>(ansi.c_str());  // CdStreamOpen: the file's number << 24
+        h = Call<0x4067B0, int>(ansi.c_str(), 0);  // CdStreamOpen: the file's number << 24
         if (h <= 0 || (h & 0xFFFFFF)) {
             LOGE("Cars: the game did not open %s (%08X)", ansi.c_str(), h);
             g_handles.erase(path);

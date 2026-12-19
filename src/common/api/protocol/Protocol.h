@@ -21,14 +21,14 @@ constexpr size_t kWorldChunk = 16 * 1024;
 // The host's shared content (coop\server-content, sent to each joining player: features/server-content). A file's name
 // is its folder and its own name: "skins/bigfoot.dff" (a .dff with a .txd of one name), "scripts/fabx drift.cs" (a CLEO
 // script, or the .ini it reads), "cars/infernus.dff" (a car replacer: a .dff with a .txd, named after the game's car;
-// "cars/handling.cfg", their handling lines). The name in lower case: letters, digits, ' ', '_', '-'. Files and totals
+// "cars/handling.cfg", their handling lines), "sounds/infernus-idle.wav" (a sound in place of the game's). The name in lower case: letters, digits, ' ', '_', '-'. Files and totals
 // are bounded on both ends (a car's textures in high detail take some 10-20 MB).
 constexpr uint32_t kContentMaxFile = 32u << 20, kContentMaxTotal = 400u << 20;
 constexpr size_t kContentMaxFiles = 200, kContentMaxName = 48;
 inline bool ContentNameOk(const std::string& n) {
-    const char* exts[3][3] = {{".dff", ".txd", ".dff"}, {".cs", ".ini", ".cs"}, {".dff", ".txd", ".cfg"}};
-    const char* dirs[3] = {"skins/", "scripts/", "cars/"};
-    for (int k = 0; k < 3; ++k) {
+    const char* exts[4][3] = {{".dff", ".txd", ".dff"}, {".cs", ".ini", ".cs"}, {".dff", ".txd", ".cfg"}, {".wav", ".wav", ".wav"}};
+    const char* dirs[4] = {"skins/", "scripts/", "cars/", "sounds/"};
+    for (int k = 0; k < 4; ++k) {
         size_t d = strlen(dirs[k]);
         if (n.compare(0, d, dirs[k]) != 0) continue;
         std::string file = n.substr(d);

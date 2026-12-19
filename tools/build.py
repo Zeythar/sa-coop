@@ -268,8 +268,10 @@ def link_target(t, debug, objs, dep_objs):
     if out.exists() and out.stat().st_mtime >= newest and listing.exists() and listing.read_text() == linked:
         return True
     pdb = out.with_suffix(".pdb")
+    # the objects by their paths from ROOT, with "/": Windows takes 32767 characters a command, and past it clang hands
+    # the linker a response file whose "\" are lost
     cmd = [str(CXX), "-m32", "-static", "-g", "-gcodeview", f"-Wl,--pdb={pdb}", "-Wl,--gc-sections",
-           "-o", str(out)] + t.get("ldflags", []) + [str(o) for o in all_objs] + t["libs"]
+           "-o", str(out)] + t.get("ldflags", []) + [o.relative_to(ROOT).as_posix() for o in all_objs] + t["libs"]
     if not debug:
         cmd.insert(1, "-Wl,--strip-debug")  # the DWARF sections (/4, /67...): the PDB holds what crash reports need
     if t["kind"] == "dll":
