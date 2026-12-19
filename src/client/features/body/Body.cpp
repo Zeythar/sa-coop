@@ -53,20 +53,25 @@ struct Burst {
     int state = 0;
     float top = 0.0f;
     uint64_t sinceMs = 0;
+    int taps = 0;
 } g_burst;
 
 void LogSpeed(CPlayerPed* me, uint64_t now) {
     int state = me->InVehicle() ? 0 : me->MoveState();  // 6 run, 7 sprint
     bool counted = state == 6 || state == 7;
+    CPad* pad = GetPad(0);
+    bool pressed = pad->NewState.ButtonCross > 0 && pad->OldState.ButtonCross == 0;  // the sprint key going down
     if (counted && state == g_burst.state) {
         CVector v = me->MoveSpeed();
         g_burst.top = std::max(g_burst.top, std::sqrt(v.x * v.x + v.y * v.y) * 50.0f);
+        g_burst.taps += pressed;
         return;
     }
     if ((g_burst.state == 6 || g_burst.state == 7) && now - g_burst.sinceMs > 1500)
-        LOGI("Body: %s %.1f s, top %.2f m/s, model %d, fat %.0f, stamina %.0f, muscle %.0f", g_burst.state == 7 ? "sprint" : "run",
-             (now - g_burst.sinceMs) / 1000.0f, g_burst.top, me->ModelIndex(), g_own[0], g_own[1], g_own[2]);
-    g_burst = {state, 0.0f, now};
+        LOGI("Body: %s %.1f s, top %.2f m/s, %d sprint taps (%s), model %d, fat %.0f, stamina %.0f, muscle %.0f",
+             g_burst.state == 7 ? "sprint" : "run", (now - g_burst.sinceMs) / 1000.0f, g_burst.top, g_burst.taps,
+             g_burst.taps > 2 ? "tapped" : "held", me->ModelIndex(), g_own[0], g_own[1], g_own[2]);
+    g_burst = {state, 0.0f, now, pressed ? 1 : 0};
 }
 
 class Body : public Module {
