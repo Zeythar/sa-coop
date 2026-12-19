@@ -37,10 +37,10 @@ Unchanged: minigun, flamethrower, rocket launchers, grenades and thrown weapons,
 
 | | Micro Uzi | Tec-9 | MP5 |
 |---|---|---|---|
-| **Role** | fastest fire, worst spread: drive-bys | slower, harder-hitting twin | accurate at medium range, on the move |
+| **Role** | fastest fire, short range: drive-bys | slower, harder-hitting twin | accurate at medium range, on the move |
 | Damage | **18** (was 20) | **24** (was 20) | 25 |
 | Magazine | 50 / 50 / 100 (dual) | 50 / 50 / 100 (dual) | 30 / 30 / 30 |
-| Accuracy | **0.6 / 0.8 / 0.9** (was 0.75 / 1.05 / 1.1) | **0.7 / 0.95 / 1.05** (was 0.75 / 1.05 / 1.1) | **0.85 / 1.1 / 1.35** (was 0.75 / 1.0 / 1.2) |
+| Accuracy | **0.7 / 1.0 / 1.05** (was 0.75 / 1.05 / 1.1; 0.6 / 0.8 / 0.9 until 19.12.2026, too inaccurate in play) | **0.7 / 0.95 / 1.05** (was 0.75 / 1.05 / 1.1) | **0.85 / 1.1 / 1.35** (was 0.75 / 1.0 / 1.2) |
 | Move speed aiming | **1.1 / 1.2 / 1.3** (was 1.0) | 1.0 / 1.0 / 1.0 | 1.1 / 1.3 / 1.5 |
 | Range | **25 / 28 / 30** (was 30 / 35 / 35) | 30 / **32** / 35 (was 35) | **45 / 50 / 55** (was 40 / 45 / 45) |
 | Fire loop | **6-9** (was 6-10): ~10 shots/s | 11-15: ~7.5 shots/s | 6-9: ~10 shots/s |

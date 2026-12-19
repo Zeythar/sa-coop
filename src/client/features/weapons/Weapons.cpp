@@ -69,9 +69,9 @@ const Change kChanges[] = {
     {27, 0,  0, 11,  1.2f,  0,    35,   0,   18, 20},  // SPAS-12
     {27, 1,  0, 11,  1.4f,  0,    38,   0,   16, 18},
     {27, 2,  0, 11,  1.6f,  0,    0,    0,   16, 18},
-    {28, 0,  0, 18,  0.6f,  1.1f, 25,   0,   10, 9},   // Micro Uzi
-    {28, 1,  0, 18,  0.8f,  1.2f, 28,   0,   10, 9},
-    {28, 2,  0, 18,  0.9f,  1.3f, 30,   0,   10, 9},
+    {28, 0,  0, 18,  0.7f,  1.1f, 25,   0,   10, 9},   // Micro Uzi
+    {28, 1,  0, 18,  1.0f,  1.2f, 28,   0,   10, 9},
+    {28, 2,  0, 18,  1.05f, 1.3f, 30,   0,   10, 9},
     {29, 0,  0, 0,   0.85f, 0,    45,   0,    0, 0},   // MP5
     {29, 1,  0, 0,   1.1f,  0,    50,   0,    0, 0},
     {29, 2,  0, 0,   1.35f, 0,    55,   0,    0, 0},
@@ -135,8 +135,25 @@ void Build() {
     }
 }
 
+// our player's gun as the class rules make it, logged as it changes: the real skill, the one the game is given and
+// whether that row lets the player walk aiming (flags 0x18: 0x10 MOVEAIM). A Wheelman could not walk aiming the MP5
+// (18.12) with every rule in place here; the next log says which link broke.
+void LogOurSkill(int type, int real, int given) {
+    static int last = -1;
+    int key = type * 16 + real * 4 + given;
+    if (key == last || GetCurrentThreadId() != g_gameThread) return;
+    last = key;
+    uint8_t* row = g_origGetInfo(type, given);
+    uint32_t flags = mem::IsReadable(row, kInfoSize) ? Field<uint32_t>(row, 0x18) : 0;
+    LOGI("Weapons: our gun %d, skill %d in the stats, %d given (class %d, classes %s), aim and walk %s", type, real, given,
+         (int)Net().ClassOf(Net().MyId()), Net().Classes() ? "on" : "off", flags & 0x10 ? "yes" : "no");
+}
+
 int8_t __fastcall HookGetSkill(CPed* ped, void* edx, int type) {
-    int8_t skill = (int8_t)classes::SkillFor(ped, (int16_t)type, g_origGetSkill(ped, edx, type));
+    int8_t real = g_origGetSkill(ped, edx, type);
+    int8_t skill = (int8_t)classes::SkillFor(ped, (int16_t)type, real);
+    if (ped == (CPed*)FindPlayerPed(0) && (int16_t)type >= kFirst && (int16_t)type <= kLast && real >= 0 && real <= 2)
+        LogOurSkill((int16_t)type, real, skill);
     if (g_on) g_asked = {ped, (int16_t)type, skill};
     return skill;
 }
@@ -160,6 +177,7 @@ public:
         mem::HookFn(0x5E3B60, &HookGetSkill, &g_origGetSkill, "CPed::GetWeaponSkill");
     }
     void OnPreProcess() override {
+        g_gameThread = GetCurrentThreadId();
         bool on = Net().Online() && Net().WeaponBalance() && g_origGetInfo && g_origGetSkill;
         if (on && !g_on) {
             g_gameThread = GetCurrentThreadId();
