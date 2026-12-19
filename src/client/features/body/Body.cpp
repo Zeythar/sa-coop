@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <random>
 
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
@@ -15,6 +16,7 @@
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
 #include "shared/lib/core/Core.h"
+#include "shared/lib/memory/Memory.h"
 
 namespace coop {
 namespace {
@@ -28,6 +30,11 @@ constexpr float kNeverTired = 150.0f;  // CPlayerPedData::m_fTimeCanRun kept at 
 // animations of its own and lost nothing): its run and sprint animations go this much slower at the top of fat.
 constexpr float kFatRun = 0.11f, kFatSprint = 0.15f;
 constexpr uint32_t kAnimRun = 1, kAnimSprint = 2;  // ANIM_ID_RUN, ANIM_ID_SPRINT
+// The stamina half swims and climbs faster: its swimming strokes and the climb's pull-up up to this much quicker.
+constexpr float kStaminaSwim = 0.20f, kStaminaClimb = 0.25f;
+constexpr uint32_t kAnimClimb[] = {130, 131, 132};  // CLIMB_Pull, CLIMB_Stand, CLIMB_Stand_finish
+// Heavy: the chance at the top of fat to stay up through a blow or a blast that would knock our player down.
+constexpr float kHeavyStand = 0.5f;
 
 float g_own[3] = {};  // fat, stamina, muscle: ours, as read before the frame's processing
 bool g_notCj = false;
@@ -51,76 +58,75 @@ bool PeerNotCj(uint8_t id) {
     return rp && rp->ped && rp->ped->ModelIndex() != 0;
 }
 
-// The speeds the numbers are to be set by (the test session): each sprint's and run's top speed on the ground, with the
-// model and the body's stats. One line a burst, when it ends.
-struct Burst {
-    int state = 0;
-    float top = 0.0f;
-    uint64_t sinceMs = 0;
-    int taps = 0;
-} g_burst;
-
-void LogSpeed(CPlayerPed* me, uint64_t now) {
-    int state = me->InVehicle() ? 0 : me->MoveState();  // 6 run, 7 sprint
-    bool counted = state == 6 || state == 7;
-    CPad* pad = GetPad(0);
-    bool pressed = pad->NewState.ButtonCross > 0 && pad->OldState.ButtonCross == 0;  // the sprint key going down
-    if (counted && state == g_burst.state) {
-        CVector v = me->MoveSpeed();
-        g_burst.top = std::max(g_burst.top, std::sqrt(v.x * v.x + v.y * v.y) * 50.0f);
-        g_burst.taps += pressed;
-        return;
-    }
-    if ((g_burst.state == 6 || g_burst.state == 7) && now - g_burst.sinceMs > 1500)
-        LOGI("Body: %s %.1f s, top %.2f m/s, %d sprint taps (%s), model %d, fat %.0f, stamina %.0f, muscle %.0f",
-             g_burst.state == 7 ? "sprint" : "run", (now - g_burst.sinceMs) / 1000.0f, g_burst.top, g_burst.taps,
-             g_burst.taps > 2 ? "tapped" : "held", me->ModelIndex(), g_own[0], g_own[1], g_own[2]);
-    g_burst = {state, 0.0f, now, pressed ? 1 : 0};
-}
-
 // A ped moves by its animations, so a slower animation is a slower ped. The game may set an animation's speed again
 // (the sprint's, by the taps) or leave it: what is there and not ours is the game's, and ours is that times the factor.
-struct Slowed {
-    void* ped = nullptr;
-    float written[2] = {-1.0f, -1.0f};  // run, sprint: the speed we last set
-    float grade = 0.0f;                  // the fat grade it was set by
-    uint32_t frame = 0;                  // the last frame it was seen: one not seen since (gone, or in CJ) is let go
+// Each scaled animation (CAnimBlendAssociation) is kept by its address while it plays; one not seen in a frame is
+// let go without being touched (it may be gone).
+struct Scaled {
+    void* as = nullptr;
+    float written = 0.0f;  // the speed we last set
+    float factor = 1.0f;   // what it was set with
+    uint32_t frame = 0;
 };
-Slowed g_slowed[8];
+Scaled g_scaled[32];
 uint32_t g_frame = 0;
 
-void SlowAnims(CPed* ped, float fat) {
-    float grade = Grade(fat);
-    Slowed* slot = nullptr;
-    for (Slowed& s : g_slowed)
-        if (s.ped == ped) slot = &s;
-    if (!slot) {
-        if (grade <= 0.0f) return;
-        for (Slowed& s : g_slowed)
-            if (!s.ped && !slot) slot = &s;
-        if (!slot) return;
-        *slot = {ped};
+void Scale(void* as, float factor) {
+    if (!as) return;
+    Scaled* e = nullptr;
+    for (Scaled& s : g_scaled)
+        if (s.as == as) e = &s;
+    if (!e) {
+        if (factor == 1.0f) return;
+        for (Scaled& s : g_scaled)
+            if (!s.as && !e) e = &s;
+        if (!e) return;
+        *e = {as};
     }
-    const uint32_t ids[2] = {kAnimRun, kAnimSprint};
-    const float cost[2] = {kFatRun, kFatSprint};
-    for (int i = 0; i < 2; ++i) {
-        void* as = Call<0x4D68B0, void*>(ped->RwObject(), ids[i]);  // RpAnimBlendClumpGetAssociation(clump, id)
-        if (!as) {
-            slot->written[i] = -1.0f;
-            continue;
-        }
-        float& speed = Field<float>(as, 0x24);  // CAnimBlendAssociation::m_fSpeed
-        float base = speed == slot->written[i] && slot->written[i] >= 0.0f ? speed / (1.0f - cost[i] * slot->grade) : speed;
-        slot->written[i] = speed = base * (1.0f - cost[i] * grade);
-    }
-    slot->grade = grade;
-    slot->frame = g_frame;
-    if (grade <= 0.0f) *slot = {};
+    float& speed = Field<float>(as, 0x24);  // CAnimBlendAssociation::m_fSpeed
+    float base = speed == e->written ? speed / e->factor : speed;
+    e->written = speed = base * factor;
+    e->factor = factor, e->frame = g_frame;
+}
+
+void* AnimById(CPed* ped, uint32_t id) { return Call<0x4D68B0, void*>(ped->RwObject(), id); }  // RpAnimBlendClumpGetAssociation
+void* AnimByName(CPed* ped, const char* name) { return Call<0x4D6870, void*>(ped->RwObject(), name); }
+
+// One player's animations by its build: a fat skin runs and sprints slower, stamina swims and climbs faster.
+void ScaleBody(CPed* ped, bool notCj, float fat, float stamina) {
+    float slow = notCj ? Grade(fat) : 0.0f, quick = Grade(stamina);
+    Scale(AnimById(ped, kAnimRun), 1.0f - kFatRun * slow);
+    Scale(AnimById(ped, kAnimSprint), 1.0f - kFatSprint * slow);
+    for (const char* name : {"Swim_Breast", "SWIM_crawl", "Swim_Under"}) Scale(AnimByName(ped, name), 1.0f + kStaminaSwim * quick);
+    for (uint32_t id : kAnimClimb) Scale(AnimById(ped, id), 1.0f + kStaminaClimb * quick);
+}
+
+// Heavy stands some knockdowns: a blow or a blast that would throw our player down (CEventDamage::ComputeDamageAnim
+// sets its fall flag, +0x25 bit 2, and a KO_skid/KO_spin by the side it came from) is, at the given chance, only a hit:
+// the flag off, so the response plays no CTaskComplexFallAndGetUp, and the KO_ animation the same side's HIT_ one.
+// Not in a vehicle (there the flag knocks a rider off) and not on a hit that kills.
+using DamageAnimFn = void(__fastcall*)(void*, void*, CPed*, bool);
+DamageAnimFn g_origDamageAnim = nullptr;
+void __fastcall HookDamageAnim(void* ev, void* edx, CPed* ped, bool flag) {
+    g_origDamageAnim(ev, edx, ped, flag);
+    if (!Net().Online() || !Net().BodyBuilds() || !ped || ped != (CPed*)FindPlayerPed(0) || ped->InVehicle()) return;
+    uint8_t& bits = Field<uint8_t>(ev, 0x25);
+    if (!(bits & 2) || Field<uint8_t>(ev, 0x40) || Field<uint8_t>(ev, 0x41)) return;  // CPedDamageResponse: health zero, forced death
+    static std::mt19937 rng{std::random_device{}()};
+    float chance = kHeavyStand * Grade(g_own[0]);
+    if (chance <= 0.0f || std::uniform_real_distribution<float>(0.0f, 1.0f)(rng) >= chance) return;
+    bits &= ~2;
+    int& anim = Field<int>(ev, 0x2C);
+    if (Field<int>(ev, 0x28) == 0 && anim >= 24 && anim <= 27) anim = 32 + (anim - 24);  // KO_skid_front.. -> HIT_front..
+    LOGI("Body: Heavy stood a knockdown (weapon %d, chance %.0f%%)", Field<int>(ev, 0x1C), chance * 100.0f);
 }
 
 class Body : public Module {
 public:
     const char* Name() const override { return "Body"; }
+    void OnInstallHooks() override {
+        mem::HookFn(0x4B3FC0, &HookDamageAnim, &g_origDamageAnim, "CEventDamage::ComputeDamageAnim");
+    }
     void OnPreProcess() override {
         if (!core::IsPlayerReady()) return;
         for (int i = 0; i < 3; ++i) g_own[i] = Ref<float>(kStatsBlock + kFloatStats + (kFat + i) * 4);
@@ -131,14 +137,14 @@ public:
         if (!Net().Online() || !core::IsPlayerReady()) return;
         CPlayerPed* me = FindPlayerPed(0);
         if (!me) return;
-        LogSpeed(me, NowMs());
         if (Net().BodyBuilds()) {
             ++g_frame;
-            if (g_notCj && me->RwObject()) SlowAnims(me, g_own[0]);
+            if (me->RwObject()) ScaleBody(me, g_notCj, g_own[0], g_own[1]);
             for (auto& [id, rp] : Players::Instance().All())
-                if (rp.ped && rp.ped->ModelIndex() != 0 && rp.ped->RwObject()) SlowAnims(rp.ped, PeerStat(id, kFat));
-            for (Slowed& s : g_slowed)
-                if (s.ped && s.frame != g_frame) s = {};
+                if (rp.ped && rp.ped->RwObject())
+                    ScaleBody(rp.ped, rp.ped->ModelIndex() != 0, PeerStat(id, kFat), PeerStat(id, kStamina));
+            for (Scaled& e : g_scaled)
+                if (e.as && e.frame != g_frame) e = {};
         }
         // a skin but CJ's never tires (the copies elsewhere sprint as long as their owner: SprintKeep.h)
         if (Net().BodyBuilds() && g_notCj && me->PlayerData()) {

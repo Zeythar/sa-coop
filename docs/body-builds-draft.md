@@ -32,13 +32,13 @@ Before the numbers are final: measure each skin's top speeds and CJ's at several
 ## Built (19.12.2026, untested in play)
 
 - The host's "Body builds" box on the F9 Game rules page (coop.ini and server.ini `body_builds`, Welcome::bodyBuilds).
-- Heavy's damage reduction, the skin's 10% and never tiring, muscle's faster revives and harder blows, stamina's slower
+- Heavy's damage reduction, the skin's 15% (first 10%) and never tiring, muscle's faster revives and harder blows, stamina's slower
   bleed-out, the 40% cap (features/body, Damage.cpp, Missions.cpp). The F2 window lists each player's build.
-- The speed log: each run and sprint over 1.5 s writes its top speed with the model and the body's stats to coop.log
-  ("Body: sprint ...").
-
-Waiting for the measured speeds: Heavy's fewer knockdowns, the stamina half's faster swimming and climbing, and fat
-slowing a skin's own animations.
+- The speed log used for the measurements below ("Body: sprint ..." in coop.log) was taken out again after them.
+- Fat slowing a skin's own run and sprint (tested: a fat gfam1 lost 11% and 15%).
+- Heavy stands up to half of the knockdowns at fat 1000 (a blow's or a blast's fall becomes a hit; "Body: Heavy stood
+  a knockdown" in coop.log). The stamina half swims up to 20% and climbs up to 25% faster (the strokes' and the
+  climb's animations). Both untested in play.
 
 ## Measured (19.12.2026, fat 0, stamina 250, muscle 860, 30 fps)
 
