@@ -22,7 +22,7 @@ using namespace game;
 
 constexpr uintptr_t kStatsBlock = 0xB79000, kFloatStats = 0x380;  // CStats::StatTypesFloat, 0xB79380
 constexpr int kFat = 21, kStamina = 22, kMuscle = 23;               // STAT_FAT, STAT_STAMINA, STAT_MUSCLE: 0..1000
-constexpr float kHeavy = 0.20f, kSkin = 0.10f, kMuscleRevive = 0.25f, kMuscleBlow = 0.15f, kStaminaBleed = 0.5f;
+constexpr float kHeavy = 0.20f, kSkin = 0.15f, kMuscleRevive = 0.25f, kMuscleBlow = 0.15f, kStaminaBleed = 0.5f;
 constexpr float kNeverTired = 150.0f;  // CPlayerPedData::m_fTimeCanRun kept at least this: the sprint never ends
 
 float g_own[3] = {};  // fat, stamina, muscle: ours, as read before the frame's processing

@@ -5,8 +5,8 @@ skin moves with its own model's animation set, and the game's speed comes from t
 going for it. Decisions:
 
 - **Skins keep their own animations** (upstream's choice, the players' wish). The gap is paid for, not closed.
-- **Non-CJ skin buff:** a player in any skin but CJ's never tires sprinting (as CJ with full stamina) and takes 10%
-  less damage.
+- **Non-CJ skin buff:** a player in any skin but CJ's never tires sprinting (as CJ with full stamina) and takes 15%
+  less damage (10% until the speeds were measured, 19.12.2026).
 - **Two competing body builds.** In the game, the gym burns fat and builds muscle, eating builds fat and burns
   muscle; high muscle and high stamina go together, high fat goes with neither (the players' account, to confirm in
   the measuring session).
@@ -39,4 +39,17 @@ Before the numbers are final: measure each skin's top speeds and CJ's at several
 
 Waiting for the measured speeds: Heavy's fewer knockdowns, the stamina half's faster swimming and climbing, and fat
 slowing a skin's own animations.
+
+## Measured (19.12.2026, fat 0, stamina 250, muscle 860, 30 fps)
+
+| Skin | Run (forward only) | Sprint |
+|---|---|---|
+| CJ (0) | 5.4 m/s | 12.6 m/s |
+| SWAT (285) | 5.3 m/s (98%) | 8.2 m/s (65%) |
+| male01 (7) | 4.8 m/s (88%) | 8.1 m/s (65%) |
+| WMOICE (264) | 4.8 m/s (88%) | 6.8 m/s (54%) |
+| gfam1, female (19999) | - | 6.1 m/s (48%) |
+
+A skin runs nearly as fast as CJ and sprints at half to two thirds of his speed: the skin buff went from 10% to 15%.
+Fat's cost to CJ is still to measure (a fat CJ save in slot 3).
 

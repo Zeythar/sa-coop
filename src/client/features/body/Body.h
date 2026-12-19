@@ -4,7 +4,7 @@
 //  - Heavy (fat): up to 20% less damage taken.
 //  - Athlete, muscle: revives up to 25% faster, blows up to 15% harder.
 //  - Athlete, stamina: bleeds out up to 50% slower while downed.
-//  - A skin but CJ's: never tires sprinting, 10% less damage.
+//  - A skin but CJ's: never tires sprinting, 15% less damage (it sprints at half to two thirds of CJ's speed).
 // A buff grows from 50% of its stat to full at 100%. Every damage reduction together (the class's too) stops at 40%.
 #include <cstdint>
 
