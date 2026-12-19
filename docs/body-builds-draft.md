@@ -1,0 +1,27 @@
+# Body builds and the non-CJ skin buff (draft, decided 19.12.2026)
+
+Played to San Fierro, the players found two gaps: a skin other than CJ's sprints slower (since upstream's 11.11 each
+skin moves with its own model's animation set, and the game's speed comes from the animations), and fat has nothing
+going for it. Decisions:
+
+- **Skins keep their own animations** (upstream's choice, the players' wish). The gap is paid for, not closed.
+- **Non-CJ skin buff:** a player in any skin but CJ's never tires sprinting (as CJ with full stamina) and takes 10%
+  less damage.
+- **Two competing body builds.** In the game, the gym burns fat and builds muscle, eating builds fat and burns
+  muscle; high muscle and high stamina go together, high fat goes with neither (the players' account, to confirm in
+  the measuring session).
+  - **Heavy (fat):** up to 20% less damage taken, knocked down less by blasts and blows. Pays for the slower sprint
+    and climbing the game gives fat.
+  - **Athlete, muscle half:** revives up to 25% faster, blows a little harder (on top of the game's own muscle bonus).
+  - **Athlete, stamina half:** bleeds out up to 50% slower while downed, swims and climbs faster.
+  - Heavy wins the straight fight, the athlete wins the team's mobility and survival. Each half of the athlete counts
+    on its own.
+- **Scaling:** a buff starts at 50% of its stat and grows to full at 100%, so each gym or diner visit counts and one
+  burger does not flip a build.
+- **Cap:** all damage reductions together (class, build, skin, reviving) stop at 40% less.
+- **Host switch:** "Body builds" on the F9 Game rules page, with the classes. The F2 window shows each player's build
+  and its strength.
+- Each game applies its own player's buffs from its own stats (the copies of the others carry their stats already).
+
+Before the numbers are final: measure each skin's top speeds and CJ's at several fat, muscle and stamina levels
+(a logged test session), so Heavy's 20% is set against what fat really costs.
