@@ -14,6 +14,9 @@ going for it. Decisions:
     and climbing the game gives fat.
   - **Athlete, muscle half:** revives up to 25% faster, blows a little harder (on top of the game's own muscle bonus).
   - **Athlete, stamina half:** bleeds out up to 50% slower while downed, swims and climbs faster.
+  - **Fat slows skins too** (decided 19.12.2026): a skin moves with its own animations, which fat does not change, so
+    a non-CJ skin played as Heavy would keep its speed and stack 10% + 20% for nothing. Fat slows a skin's own
+    animations by as much as it slows CJ (measured in the test session), so the build costs everyone the same.
   - Heavy wins the straight fight, the athlete wins the team's mobility and survival. Each half of the athlete counts
     on its own.
 - **Scaling:** a buff starts at 50% of its stat and grows to full at 100%, so each gym or diner visit counts and one
