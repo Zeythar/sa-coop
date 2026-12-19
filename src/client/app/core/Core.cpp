@@ -22,7 +22,6 @@
 #include "features/story/contest/Contest.h"
 #include "features/story/missions/Missions.h"
 #include "features/lobby/Lobby.h"
-#include "features/server-content/ServerContent.h"
 #include "features/teleport/Teleport.h"
 #include "pages/anims-menu/AnimsMenu.h"
 #include "pages/connect-menu/ConnectMenu.h"
@@ -540,7 +539,7 @@ bool StartsCodeWithU(int vk) {
 
 // Y or N to the call in the middle of the screen, in the order the overlay shows them (Overlay.cpp)
 bool AnswerCall(bool yes) {
-    return contest::Key(yes ? 'Y' : 'N') || teleport::Key(yes) || anims::Key(yes) || SideCallKey(yes) || servercontent::Key(yes) || lobbyhost::Key(yes);
+    return contest::Key(yes ? 'Y' : 'N') || teleport::Key(yes) || anims::Key(yes) || SideCallKey(yes) || lobbyhost::Key(yes);
 }
 
 bool OnInviteLink(const std::string& text) {

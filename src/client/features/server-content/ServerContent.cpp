@@ -8,14 +8,13 @@
 //  * Only a file of those kinds with a plain name and a bounded size is asked for or written (proto::ContentNameOk); a
 //    file comes whole and checked (Session: S_CONTENT_*), and the skin pack's check (OwnSkins) stands before the game
 //    reads a skin.
-//  * A script is code: it runs only once the player allowed it (Y in the middle of the screen; kept by its checksum in
-//    coop\server-scripts\allowed.txt), only while this game is on that server, and only with CLEO 5 (installed by
-//    update-coop.bat): SA:COOP starts it through CLEO's own exports (CLEO_CreateCustomScript, from its full path: it is
+//  * A script runs without a question (19.12: a player who refused one would play a game that differs from the others'),
+//    only while this game is on that server, and only with CLEO 5 (installed by update-coop.bat): SA:COOP starts it through CLEO's own exports (CLEO_CreateCustomScript, from its full path: it is
 //    never put into the cleo folder, so it does not run in a game of one's own) and ends it on leaving. A script's .ini
 //    goes into the cleo folder, where scripts read theirs ("cleo\handling.ini": CLEO 5 takes "cleo\" as its own
 //    folder), unless a file of that name there is not one this mod put there.
-//  * Off with coop.ini [connect] download_skins = 0: nothing is asked, those skins show as anyone without them sees
-//    them, and no script runs.
+//  * Off with coop.ini [connect] download_skins = 0: nothing is downloaded, those skins show as anyone without them
+//    sees them, and no script runs.
 #include "features/server-content/ServerContent.h"
 
 #include <windows.h>
@@ -34,13 +33,11 @@
 #include "shared/config/Config.h"
 #include "shared/lib/core/Core.h"
 #include "shared/ui/chat/Chat.h"
-#include "shared/ui/input/Input.h"
 
 namespace coop::servercontent {
 namespace {
 using namespace proto;
 
-constexpr uint64_t kAnswerAfterMs = 1000;  // a question's first second: a key already down is no answer
 constexpr DWORD kCleoMinVersion = 0x05000300;  // CLEO 5.0.3: FabX's drift script needs its memory commands
 
 std::wstring GameDir() {
@@ -68,13 +65,10 @@ size_t g_files = 0;                // how many were asked for
 // ---- scripts
 struct Script {
     std::string name;  // "scripts/fabx drift.cs"
-    uint32_t crc = 0, size = 0;
-    int answer = 0;      // 0 not asked yet, 1 allowed, -1 refused
+    bool failed = false;     // CLEO did not take it: not tried every second
     void* thread = nullptr;  // CLEO's CRunningScript while it runs
 };
 std::vector<Script> g_scripts;  // this server's, once its files are in
-uint64_t g_shownSince = 0, g_shownMs = 0;
-std::string g_shownName;
 uint64_t g_lastCheckMs = 0;
 bool g_cleoTold = false;
 
@@ -97,7 +91,6 @@ Cleo LoadCleo() {
     return c;
 }
 
-std::wstring AllowedFile() { return ScriptsFolder() + L"allowed.txt"; }
 std::wstring PlacedFile() { return ScriptsFolder() + L"placed.txt"; }  // the .ini files this mod put into the cleo folder
 
 std::set<std::string> ReadLines(const std::wstring& path) {
@@ -117,7 +110,6 @@ void AddLine(const std::wstring& path, const std::string& line) {
     for (auto& l : lines) text += l + "\r\n";
     WriteFileBytes(path, text.data(), text.size(), false);
 }
-std::string AllowKey(const Script& s) { return Format("%08X %s", s.crc, s.name.c_str()); }
 
 // a script's .ini into the cleo folder, unless one of that name there is the player's own
 void PlaceIni(const std::string& name) {
@@ -148,15 +140,10 @@ void SetUpScripts() {
     StopScripts();
     g_scripts.clear();
     if (!Cfg().downloadSkins) return;
-    std::set<std::string> allowed = ReadLines(AllowedFile());
     for (auto& f : Net().Content()) {
         if (IsSkin(f.name)) continue;
         if (EndsWith(f.name, ".ini")) PlaceIni(f.name);
-        else if (EndsWith(f.name, ".cs")) {
-            Script s{f.name, f.crc, f.size};
-            if (allowed.count(AllowKey(s))) s.answer = 1;
-            g_scripts.push_back(s);
-        }
+        else if (EndsWith(f.name, ".cs")) g_scripts.push_back(Script{f.name});
     }
 }
 
@@ -200,13 +187,6 @@ void OnFile(uint8_t at, const std::vector<uint8_t>& bytes) {
     if (g_wanted.empty()) Finished();
 }
 
-// the first script of this server the player has not answered for
-Script* Unanswered() {
-    for (Script& s : g_scripts)
-        if (s.answer == 0) return &s;
-    return nullptr;
-}
-
 class ServerContent : public Module {
 public:
     const char* Name() const override { return "ServerContent"; }
@@ -215,13 +195,12 @@ public:
         g_scripts.clear();
         g_wanted.clear();
     }
-    // the allowed scripts run while the game does: started once it is up, again after a load ended them
+    // the scripts run while the game does: started once it is up, again after a load ended them
     void OnPostProcess() override {
         if (!Net().Online() || g_scripts.empty() || !core::IsPlayerReady() || core::IsRestarting()) return;
         uint64_t now = NowMs();
         if (now - g_lastCheckMs < 1000) return;
         g_lastCheckMs = now;
-        if (std::none_of(g_scripts.begin(), g_scripts.end(), [](const Script& s) { return s.answer == 1; })) return;
         Cleo cleo = LoadCleo();
         if (!cleo.Ok()) {
             if (!g_cleoTold) {
@@ -233,13 +212,13 @@ public:
             return;
         }
         for (Script& s : g_scripts) {
-            if (s.answer != 1 || (s.thread && cleo.valid(s.thread))) continue;
+            if (s.failed || (s.thread && cleo.valid(s.thread))) continue;
             std::string path = WideToUtf8(PathOf(s.name));  // CLEO takes the ANSI path: the game's folder is of plain letters
             s.thread = cleo.create(nullptr, path.c_str(), 0);
             if (s.thread) LOGI("server-content: script %s started", s.name.c_str());
             else {
                 LOGE("server-content: CLEO did not start %s", s.name.c_str());
-                s.answer = -1;  // not tried every second
+                s.failed = true;
             }
         }
     }
@@ -298,29 +277,6 @@ std::string StatusText() {
     size_t at = std::min(g_files, g_files - g_wanted.size() + 1);
     return Format(TR("Загружаем файлы сервера: %zu из %zu, %llu / %llu КБ", "Downloading the server's files: %zu of %zu, %llu / %llu KB"), at,
                   g_files, (unsigned long long)(now / 1024), (unsigned long long)((g_total + 1023) / 1024));
-}
-
-std::string Text(std::string& hint) {
-    Script* s = Net().Online() && core::IsPlayerReady() ? Unanswered() : nullptr;
-    if (!s) return "";
-    uint64_t now = NowMs();
-    if (g_shownName != s->name || now - g_shownMs > 250) g_shownSince = now;  // its first second starts again
-    g_shownName = s->name, g_shownMs = now;
-    hint = ui::AnswerHint(TR("разрешить", "allow"), TR("нет", "no"));
-    return Format(TR("Сервер хочет запустить скрипт CLEO «%s» (%u КБ)", "The server wants to run the CLEO script \"%s\" (%u KB)"),
-                  FileOf(s->name).c_str(), (s->size + 1023) / 1024);
-}
-
-bool Key(bool yes) {
-    Script* s = Unanswered();
-    uint64_t now = NowMs();
-    if (!s || s->name != g_shownName || now - g_shownMs > 250) return false;  // only the question on screen now
-    if (now - g_shownSince < kAnswerAfterMs) return true;
-    s->answer = yes ? 1 : -1;
-    if (yes) AddLine(AllowedFile(), AllowKey(*s));
-    ui::TheChat().AddSystem(yes ? Format(TR("Скрипт «%s» разрешён.", "The script \"%s\" is allowed."), FileOf(s->name).c_str())
-                                : Format(TR("Скрипт «%s» не будет запущен.", "The script \"%s\" will not run."), FileOf(s->name).c_str()));
-    return true;
 }
 
 }  // namespace coop::servercontent
