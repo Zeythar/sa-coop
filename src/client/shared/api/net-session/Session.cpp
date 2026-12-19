@@ -245,6 +245,7 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_downEverywhere = w.downEverywhere;
             m_toughEverywhere = w.toughEverywhere;
             m_classes = w.classes;
+            m_bodyBuilds = w.bodyBuilds;
             m_playerClasses.clear();
             m_peers.clear();
             for (auto& p : w.players) m_peers[p.id] = PeerInfo{p.id, p.name, p.isHost, 0};
@@ -294,6 +295,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
             if (m_toughEverywhere && (m_enemyHealth > 100 || m_sharpAim))
                 chat.AddSystem(TR("Сложный режим и вне миссий: полиция и банды крепче.",
                                   "Hard mode outside missions too: police and gangs are tougher."));
+            if (m_bodyBuilds)
+                chat.AddSystem(TR("Телосложение включено: жир, мышцы, выносливость и скин не CJ дают бонусы (окно F2).",
+                                  "Body builds are on: fat, muscle, stamina and a skin other than CJ's bring buffs (F2 window)."));
             if (m_classes)
                 chat.AddSystem(TR("Классы включены: класс выбирается в окне игроков (F2).", "Classes are on: pick yours in the players window (F2)."));
             if (m_weaponBalance)

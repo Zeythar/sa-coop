@@ -251,6 +251,7 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
     cmd += cfg.downEverywhere ? L" --down-everywhere 1" : L" --down-everywhere 0";
     cmd += cfg.toughEverywhere ? L" --tough-everywhere 1" : L" --tough-everywhere 0";
     cmd += cfg.classes ? L" --classes 1" : L" --classes 0";
+    cmd += cfg.bodyBuilds ? L" --body-builds 1" : L" --body-builds 0";
     cmd += L" --max " + std::to_wstring(cfg.maxPlayers);
 
     if (!g_serverJob) {
@@ -431,6 +432,7 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "down_everywhere", cfg.downEverywhere);
     ini.SetInt("connect", "tough_everywhere", cfg.toughEverywhere);
     ini.SetInt("connect", "classes", cfg.classes);
+    ini.SetInt("connect", "body_builds", cfg.bodyBuilds);
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
     ini.Set("connect", "last_host", cfg.lastHost);
     ini.Set("connect", "last_join", cfg.lastJoin);

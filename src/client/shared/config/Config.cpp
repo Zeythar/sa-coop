@@ -65,6 +65,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     downEverywhere = ini.GetBool("connect", "down_everywhere", downEverywhere);
     toughEverywhere = ini.GetBool("connect", "tough_everywhere", toughEverywhere);
     classes = ini.GetBool("connect", "classes", classes);
+    bodyBuilds = ini.GetBool("connect", "body_builds", bodyBuilds);
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
     lastHost = ini.Get("connect", "last_host", "");
     lastJoin = ini.Get("connect", "last_join", "");

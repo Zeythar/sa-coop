@@ -28,3 +28,15 @@ going for it. Decisions:
 
 Before the numbers are final: measure each skin's top speeds and CJ's at several fat, muscle and stamina levels
 (a logged test session), so Heavy's 20% is set against what fat really costs.
+
+## Built (19.12.2026, untested in play)
+
+- The host's "Body builds" box on the F9 Game rules page (coop.ini and server.ini `body_builds`, Welcome::bodyBuilds).
+- Heavy's damage reduction, the skin's 10% and never tiring, muscle's faster revives and harder blows, stamina's slower
+  bleed-out, the 40% cap (features/body, Damage.cpp, Missions.cpp). The F2 window lists each player's build.
+- The speed log: each run and sprint over 1.5 s writes its top speed with the model and the body's stats to coop.log
+  ("Body: sprint ...").
+
+Waiting for the measured speeds: Heavy's fewer knockdowns, the stamina half's faster swimming and climbing, and fat
+slowing a skin's own animations.
+

@@ -83,6 +83,8 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "tough_everywhere = 0\r\n"
         "; Классы игроков (1) / Player classes (1).\r\n"
         "classes = 0\r\n"
+        "; Телосложение (1) / Body builds (1).\r\n"
+        "body_builds = 0\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
         "; Ретранслятор на случай, если друг не может подключиться по коду. Если пусто, берётся встроенный (если он есть в сборке).\r\n"
@@ -196,6 +198,7 @@ int wmain(int argc, wchar_t** argv) {
     cfg.downEverywhere = ini.GetBool("server", "down_everywhere", false);
     cfg.toughEverywhere = ini.GetBool("server", "tough_everywhere", false);
     cfg.classes = ini.GetBool("server", "classes", false);
+    cfg.bodyBuilds = ini.GetBool("server", "body_builds", false);
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
     if (cfg.turn.empty()) cfg.turn = server::kBuiltInTurn;  // the build's own relay, when it has one
@@ -231,6 +234,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--down-everywhere") cfg.downEverywhere = next() == "1";
         else if (a == L"--tough-everywhere") cfg.toughEverywhere = next() == "1";
         else if (a == L"--classes") cfg.classes = next() == "1";
+        else if (a == L"--body-builds") cfg.bodyBuilds = next() == "1";
         else if (a == L"--config" || a == L"--data") ++i;
     }
 

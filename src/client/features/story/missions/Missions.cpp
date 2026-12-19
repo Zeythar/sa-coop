@@ -39,6 +39,7 @@
 #include "entities/skin/StoryVoice.h"
 #include "entities/vehicle/Vehicles.h"
 #include "features/anims/Emotes.h"
+#include "features/body/Body.h"
 #include "features/classes/Classes.h"
 #include "features/hard-mode/HardMode.h"
 #include "features/story/contest/Contest.h"
@@ -2002,14 +2003,14 @@ void DownUpdate() {
     bool held = rp && Standing(*rp) && now - g_downed.reviverMs < 400 &&
                 (rp->ped->GetPosition() - me->GetPosition()).Length() < kReviveRange + 1.5f;
     if (held) {
-        g_downed.progressMs += dt * classes::ReviveRate(g_downed.reviver);  // the time stands while a teammate works on him
+        g_downed.progressMs += dt * classes::ReviveRate(g_downed.reviver) * body::ReviveRate(g_downed.reviver);  // the time stands while a teammate works on him
     } else {
         if (g_downed.reviver != 0xFF) {
             g_downed.reviver = 0xFF;
             g_downed.progressMs = 0.0f;
             SendDown();
         }
-        g_downed.leftMs -= dt;
+        g_downed.leftMs -= dt * body::BleedRate();  // a high stamina bleeds out slower (features/body)
     }
     if (g_downed.progressMs >= kReviveMs) {
         uint8_t by = g_downed.reviver;

@@ -517,6 +517,7 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.downEverywhere = m_cfg.downEverywhere;
     wel.toughEverywhere = m_cfg.toughEverywhere;
     wel.classes = m_cfg.classes;
+    wel.bodyBuilds = m_cfg.bodyBuilds;
     wel.phoneHost = m_cfg.phoneHost;
     wel.worldAvailable = !m_world.empty();
     Writer w(S_WELCOME);

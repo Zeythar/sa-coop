@@ -35,6 +35,7 @@ struct ClientConfig {
     bool downEverywhere = false;  // host, hard mode: the downed state outside story missions too
     bool toughEverywhere = false; // host, hard mode: tougher police and gangs outside story missions too
     bool classes = false;         // host: the players pick classes (features/classes)
+    bool bodyBuilds = false;      // host: body builds and the skin buff (features/body)
     int maxPlayers = 2;           // host: how many play, 2 to 4
     bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
     // partner: the last game it got into (F9's «Вернуться»): the host's name and what the join took. Apart from host and

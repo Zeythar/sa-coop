@@ -37,6 +37,7 @@ struct Config {
     bool downEverywhere = false;  // hard mode: the downed state outside story missions too
     bool toughEverywhere = false; // hard mode: tougher police and gangs outside story missions too
     bool classes = false;         // the players pick classes (Welcome::classes)
+    bool bodyBuilds = false;      // body builds and the skin buff (Welcome::bodyBuilds)
     bool phoneHost = false;       // the server runs inside a phone's game, whose player is the host (Welcome::phoneHost)
     uint16_t port = 7788;
     int maxPlayers = 2;

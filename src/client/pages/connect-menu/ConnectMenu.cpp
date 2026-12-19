@@ -523,6 +523,9 @@ void RenderConnectMenu() {
                         Cfg().weaponBalance);
             w::Checkbox("classes", cx + half + 20 * s, cy + (rowH - lh * 0.8f) * 0.5f, TR("Классы игроков (выбор в F2)", "Player classes (pick in F2)"),
                         Cfg().classes);
+            cy += rowH + 4 * s;
+            w::Checkbox("body", cx, cy + (rowH - lh * 0.8f) * 0.5f,
+                        TR("Телосложение (жир, мышцы, выносливость, скин)", "Body builds (fat, muscle, stamina, skin)"), Cfg().bodyBuilds);
             cy += rowH + 16 * s;
         }
         if (online)

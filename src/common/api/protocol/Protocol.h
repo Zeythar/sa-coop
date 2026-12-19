@@ -397,6 +397,7 @@ struct Welcome {
     bool downEverywhere = false;
     bool toughEverywhere = false;
     bool classes = false;  // the players pick classes (features/classes)
+    bool bodyBuilds = false;  // fat, muscle, stamina and a skin but CJ's bring buffs (features/body)
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -431,6 +432,7 @@ struct Welcome {
         w.Bool(downEverywhere);
         w.Bool(toughEverywhere);
         w.Bool(classes);
+        w.Bool(bodyBuilds);
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -467,6 +469,7 @@ struct Welcome {
         downEverywhere = r.Remaining() ? r.Bool() : false;
         toughEverywhere = r.Remaining() ? r.Bool() : false;
         classes = r.Remaining() ? r.Bool() : false;
+        bodyBuilds = r.Remaining() ? r.Bool() : false;
         return r.Ok();
     }
 };

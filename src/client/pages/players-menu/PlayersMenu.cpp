@@ -8,6 +8,7 @@
 
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
+#include "features/body/Body.h"
 #include "features/classes/Classes.h"
 #include "features/money/Money.h"
 #include "features/teleport/Teleport.h"
@@ -260,7 +261,14 @@ void RenderPlayersMenu() {
     std::vector<weapon_gift::Owned> guns = g_giveTo != 0xFF && g_giveGun ? weapon_gift::Ours() : std::vector<weapon_gift::Owned>{};
     float giftH = g_giveTo == 0xFF ? 0.0f : 12 * s + sh + 8 * s + rowH + (guns.empty() ? 0.0f : 8 * s + rowH);
     float stripH = g_mixFor == 0xFF ? 0.0f : StripHeight() + gap;
-    float H = 24 * s + mh + 18 * s + ch + 8 * s + rows * (rowH + gap) + stripH + pickH + giftH + 14 * s + sh + 14 * s + rowH + 20 * s;
+    // body builds (features/body): a line for each player whose build or skin brings something
+    std::vector<std::string> builds;
+    char buf[160];
+    if (body::Describe(net.MyId(), buf, sizeof buf)[0]) builds.push_back(label(net.MyId(), Cfg().nickname) + ": " + buf);
+    for (auto& [id, p] : net.Peers())
+        if (body::Describe(id, buf, sizeof buf)[0]) builds.push_back(label(id, p.name) + ": " + buf);
+    float buildH = builds.empty() ? 0.0f : 12 * s + sh + 6 * s + builds.size() * (sh + 2 * s) + gap;
+    float H = 24 * s + mh + 18 * s + ch + 8 * s + rows * (rowH + gap) + stripH + pickH + buildH + giftH + 14 * s + sh + 14 * s + rowH + 20 * s;
     float x = (g.Width() - W) * 0.5f, y = std::max(16 * s, (g.Height() - H) * 0.45f);  // under the contest's board on top
     float cx = x + pad, cy = y + 24 * s;
     w::BeginFrame();
@@ -348,6 +356,17 @@ void RenderPlayersMenu() {
         cy += sh + 4 * s;
         g.Text(FONT_SMALL, cx, cy, classes::Perk(g_pick), kSaMuted, TEXT_SHADOW);
         cy += sh + gap;
+    }
+
+    if (!builds.empty()) {  // body builds: what each player's body and skin bring
+        cy += 12 * s - gap;
+        g.Text(FONT_SMALL, cx, cy, TR("Телосложение", "Body builds"), kSaMuted, TEXT_SHADOW);
+        cy += sh + 6 * s;
+        for (const std::string& line : builds) {
+            g.Text(FONT_SMALL, cx, cy, line, kText, TEXT_SHADOW);
+            cy += sh + 2 * s;
+        }
+        cy += gap;
     }
 
     if (g_giveTo != 0xFF && g_giveGun) {  // which weapon of ours, and how many of its rounds

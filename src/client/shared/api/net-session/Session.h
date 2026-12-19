@@ -64,6 +64,7 @@ public:
     bool WeaponBalance() const { return Online() && m_weaponBalance; }  // the players' guns: co-op values (features/weapons)
     bool DownEverywhere() const { return Online() && m_downEverywhere; }   // the downed state outside story missions too
     bool ToughEverywhere() const { return Online() && m_toughEverywhere; }  // police and gangs tougher outside missions too
+    bool BodyBuilds() const { return Online() && m_bodyBuilds; }  // body builds and the skin buff (features/body)
     bool Classes() const { return Online() && m_classes; }  // the players pick classes (features/classes)
     uint8_t ClassOf(uint8_t id) const;                      // a player's class (ours too), CLASS_NONE when not known
     void SendClass(uint8_t cls);                            // our pick, to the server (it tells everyone back)
@@ -130,6 +131,7 @@ private:
     bool m_downEverywhere = false;
     bool m_toughEverywhere = false;
     bool m_classes = false;
+    bool m_bodyBuilds = false;
     std::map<uint8_t, uint8_t> m_playerClasses;  // by player id, ours included
     std::string m_inviteCode;
     std::map<uint8_t, PeerInfo> m_peers;
