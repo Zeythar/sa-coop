@@ -246,6 +246,10 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_toughEverywhere = w.toughEverywhere;
             m_classes = w.classes;
             m_bodyBuilds = w.bodyBuilds;
+            m_content.clear();
+            for (auto& f : w.content)  // what is not a skin's file of a plain name, or is too big, is not asked for
+                if (ContentNameOk(f.name) && f.size <= kContentMaxFile && m_content.size() < kContentMaxFiles) m_content.push_back(f);
+            m_contentAt = -1;
             m_playerClasses.clear();
             m_peers.clear();
             for (auto& p : w.players) m_peers[p.id] = PeerInfo{p.id, p.name, p.isHost, 0};
@@ -429,6 +433,33 @@ void Session::HandleService(uint8_t id, Reader& r) {
             }
             m_world.clear();
             m_worldExpected = m_worldRecv = 0;
+            break;
+        }
+        case S_CONTENT_BEGIN: {
+            uint8_t at = r.U8();
+            uint32_t size = r.U32(), crc = r.U32();
+            m_contentAt = -1;
+            if (!r.Ok() || at >= m_content.size() || size != m_content[at].size || crc != m_content[at].crc) break;
+            m_contentAt = at, m_contentRecv = 0, m_contentCrc = crc;
+            m_contentData.assign(size, 0);
+            break;
+        }
+        case S_CONTENT_CHUNK: {
+            uint32_t off = r.U32();
+            auto bytes = r.Bytes(kWorldChunk);
+            if (m_contentAt < 0 || !r.Ok() || off > m_contentData.size() || bytes.size() > m_contentData.size() - off) break;
+            memcpy(m_contentData.data() + off, bytes.data(), bytes.size());
+            m_contentRecv += (uint32_t)bytes.size();
+            break;
+        }
+        case S_CONTENT_END: {
+            int at = m_contentAt;
+            m_contentAt = -1;
+            if (at < 0) break;
+            if (Crc32(m_contentData.data(), m_contentData.size()) != m_contentCrc) LOGE("server-skins: %s arrived damaged", m_content[at].name.c_str());
+            else if (onContentFile) onContentFile((uint8_t)at, m_contentData);
+            m_contentData.clear();
+            m_contentData.shrink_to_fit();
             break;
         }
         case S_WORLD_NONE:

@@ -98,6 +98,13 @@ public:
     uint32_t (*nameColour)(uint8_t id) = nullptr;           // a player's nickname in the chat (ARGB; entities/player)
     const std::string& InviteCode() const { return m_inviteCode; }
 
+    // The host's shared skins (Welcome::content; features/server-skins asks for what it lacks): the list, the file
+    // being received (its place, bytes so far, of how many; -1 when none) and the callback for each whole, checked file
+    const std::vector<proto::Welcome::ContentFile>& Content() const { return m_content; }
+    int ContentAt() const { return m_contentAt; }
+    uint32_t ContentRecv() const { return m_contentRecv; }
+    std::function<void(uint8_t at, const std::vector<uint8_t>& bytes)> onContentFile;
+
     // World transfer progress (0..1) while downloading, -1 when idle.
     float WorldProgress() const { return m_worldExpected ? (float)m_worldRecv / (float)m_worldExpected : -1.0f; }
 
@@ -142,6 +149,11 @@ private:
     uint32_t m_worldExpected = 0, m_worldRecv = 0, m_worldCrc = 0;
     int m_worldRetries = 0;  // damaged worlds asked for again in a row
     std::string m_worldLabel;
+    // shared skins
+    std::vector<proto::Welcome::ContentFile> m_content;
+    std::vector<uint8_t> m_contentData;
+    int m_contentAt = -1;
+    uint32_t m_contentRecv = 0, m_contentCrc = 0;
 };
 
 Session& Net();

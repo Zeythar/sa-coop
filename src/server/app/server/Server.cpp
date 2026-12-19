@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cwctype>
 #include <thread>
 
 #include "common/api/net/Net.h"
@@ -306,6 +307,9 @@ void Server::OnPacket(ENetPeer* peer, uint8_t channel, const uint8_t* raw, size_
         case C_WORLD_NEWGAME:
             if (p->isHost) HostStartedNewGame();
             break;
+        case C_CONTENT_WANT:
+            HandleContentWant(*p, r);
+            break;
         case C_CLASS: {
             uint8_t cls = r.U8();
             if (!r.Ok() || cls >= CLASS_COUNT || cls == p->cls) break;
@@ -518,6 +522,8 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.toughEverywhere = m_cfg.toughEverywhere;
     wel.classes = m_cfg.classes;
     wel.bodyBuilds = m_cfg.bodyBuilds;
+    LoadContent();
+    for (auto& f : m_content) wel.content.push_back({f.name, (uint32_t)f.data.size(), f.crc});
     wel.phoneHost = m_cfg.phoneHost;
     wel.worldAvailable = !m_world.empty();
     Writer w(S_WELCOME);
@@ -1073,4 +1079,92 @@ int Server::JoinedCount() const {
     return n;
 }
 
+// The host's shared skins: coop\server-skins\ next to the server, each .dff with its .txd. Read when a player joins, if
+// the folder changed since: what is not a pair, has another name than letters, digits, '_' and '-', or is too big is
+// left out, said once in the log. Every joining player gets the list in its Welcome and asks for what it lacks.
+void Server::LoadContent() {
+    CreateDirectoryW(m_cfg.contentDir.c_str(), nullptr);  // there to put skins into
+    std::vector<std::pair<std::wstring, uint64_t>> found;  // file, size
+    std::string stamp;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((m_cfg.contentDir + L"*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            uint64_t size = ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            found.push_back({fd.cFileName, size});
+            stamp += WideToUtf8(fd.cFileName) + Format("|%llu|%lu%lu;", (unsigned long long)size, fd.ftLastWriteTime.dwHighDateTime,
+                                                        fd.ftLastWriteTime.dwLowDateTime);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    if (stamp == m_contentStamp) return;
+    m_contentStamp = stamp;
+    m_content.clear();
+    std::sort(found.begin(), found.end());
+    auto lower = [](std::wstring w) {
+        for (auto& c : w) c = (wchar_t)towlower(c);
+        return WideToUtf8(w);
+    };
+    std::map<std::string, uint64_t> byName;
+    for (auto& [file, size] : found) byName[lower(file)] = size;
+    uint64_t total = 0;
+    for (auto& [file, size] : found) {
+        std::string name = lower(file);
+        if (name.size() < 5 || name.compare(name.size() - 4, 4, ".dff") != 0) continue;
+        std::string base = name.substr(0, name.size() - 4), txd = base + ".txd";
+        if (!ContentNameOk(name) || !byName.count(txd)) {
+            LOGW("server-skins: %s пропущен (нужны .dff и .txd одного имени из латинских букв, цифр, _ и -)", WideToUtf8(file).c_str());
+            continue;
+        }
+        if (size > kContentMaxFile || byName[txd] > kContentMaxFile || total + size + byName[txd] > kContentMaxTotal ||
+            m_content.size() + 2 > kContentMaxFiles) {
+            LOGW("server-skins: %s пропущен (больше 10 МБ на файл, 100 МБ или 32 скинов на всё)", WideToUtf8(file).c_str());
+            continue;
+        }
+        Shared d{name}, t{txd};
+        // the .txd by its own name in the folder (its case may differ from the .dff's)
+        std::wstring txdFile;
+        for (auto& [f2, s2] : found)
+            if (lower(f2) == txd) txdFile = f2;
+        if (!ReadFileBytes(m_cfg.contentDir + file, d.data) || !ReadFileBytes(m_cfg.contentDir + txdFile, t.data) ||
+            d.data.size() != size || t.data.size() != byName[txd])
+            continue;
+        d.crc = Crc32(d.data.data(), d.data.size());
+        t.crc = Crc32(t.data.data(), t.data.size());
+        total += d.data.size() + t.data.size();
+        m_content.push_back(std::move(d));
+        m_content.push_back(std::move(t));
+    }
+    if (!m_content.empty())
+        LOGI("server-skins: раздаём %zu скинов (%llu КБ)", m_content.size() / 2, (unsigned long long)(total / 1024));
+}
+
+// a joining player asks for the shared files it has not got (by their places in its Welcome's list): sent on the bulk
+// channel, before the world it asks for next
+void Server::HandleContentWant(Player& p, Reader& r) {
+    uint8_t n = r.U8();
+    for (uint8_t i = 0; i < n && r.Ok(); ++i) {
+        uint8_t at = r.U8();
+        if (!r.Ok() || at >= m_content.size()) break;
+        const Shared& f = m_content[at];
+        Writer b(S_CONTENT_BEGIN);
+        b.U8(at);
+        b.U32((uint32_t)f.data.size());
+        b.U32(f.crc);
+        Send(p, CH_BULK, b);
+        for (size_t off = 0; off < f.data.size(); off += kWorldChunk) {
+            size_t len = std::min(kWorldChunk, f.data.size() - off);
+            Writer c(S_CONTENT_CHUNK);
+            c.U32((uint32_t)off);
+            c.Bytes(f.data.data() + off, len);
+            Send(p, CH_BULK, c);
+        }
+        Send(p, CH_BULK, Writer(S_CONTENT_END));
+        p.sentBytes += f.data.size();
+        LOGI("server-skins: %s -> %s (%zu байт)", f.name.c_str(), p.name.c_str(), f.data.size());
+    }
+}
+
 }  // namespace coop::server
+

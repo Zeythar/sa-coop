@@ -17,6 +17,20 @@ constexpr int kMaxPlayers = 4;  // the host chooses 2 to 4 creating the game (th
 constexpr uint8_t kServerId = 255;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
+// The host's shared skins (coop\server-skins, sent to each joining player: features/server-skins): a .dff and a .txd of
+// one name each, the name of letters, digits, '_' and '-'; files and totals bounded on both ends.
+constexpr uint32_t kContentMaxFile = 10u << 20, kContentMaxTotal = 100u << 20;
+constexpr size_t kContentMaxFiles = 64, kContentMaxName = 48;
+inline bool ContentNameOk(const std::string& n) {
+    size_t dot = n.size() >= 5 ? n.size() - 4 : std::string::npos;
+    if (dot == std::string::npos || dot > kContentMaxName || (n.compare(dot, 4, ".dff") != 0 && n.compare(dot, 4, ".txd") != 0))
+        return false;
+    for (size_t i = 0; i < dot; ++i) {
+        char c = n[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+    }
+    return true;
+}
 // ENet's disconnect data: 1 from a client that leaves (not a timeout), 2 from a server that stops (since 0.3.6: its
 // partners do not try to come back). Older ends send 0 and 1 and read nothing more into it.
 constexpr uint32_t kByeLeaving = 1, kByeServerStops = 2;
@@ -55,6 +69,7 @@ enum MsgId : uint8_t {
     C_WORLD_FOLLOW = 11,     // host: the prologue is over but cannot be saved yet: partners follow in a new game
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
     C_CLASS = 13,            // u8 PlayerClass: our player's class (the server keeps it by nickname)
+    C_CONTENT_WANT = 14,     // u8 n, n x u8: the shared files (Welcome::content, by place) this player has not got
 
     // ---- server -> client ----
     S_WELCOME = 20,          // see Welcome
@@ -76,6 +91,9 @@ enum MsgId : uint8_t {
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
     S_KEX = 37,              // the server's half of the connection's key exchange (api/net/Kex.h, protocol 68), plain
     S_CLASS = 38,            // u8 id, u8 PlayerClass: a player's class (on joining, everyone's; then each change)
+    S_CONTENT_BEGIN = 39,    // u8 place in Welcome::content, u32 size, u32 crc (CH_BULK, before the world it asked after)
+    S_CONTENT_CHUNK = 40,    // u32 offset, bytes
+    S_CONTENT_END = 41,
 
     // ---- relayed game messages (client <-> client) ----
     G_FIRST = 64,
@@ -398,6 +416,11 @@ struct Welcome {
     bool toughEverywhere = false;
     bool classes = false;  // the players pick classes (features/classes)
     bool bodyBuilds = false;  // fat, muscle, stamina and a skin but CJ's bring buffs (features/body)
+    struct ContentFile {
+        std::string name;  // lower case, ContentNameOk
+        uint32_t size = 0, crc = 0;
+    };
+    std::vector<ContentFile> content;  // the host's shared skins (coop\server-skins): C_CONTENT_WANT asks for them
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -433,6 +456,12 @@ struct Welcome {
         w.Bool(toughEverywhere);
         w.Bool(classes);
         w.Bool(bodyBuilds);
+        w.U8((uint8_t)content.size());
+        for (auto& f : content) {
+            w.Str(f.name, 64);
+            w.U32(f.size);
+            w.U32(f.crc);
+        }
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -470,6 +499,17 @@ struct Welcome {
         toughEverywhere = r.Remaining() ? r.Bool() : false;
         classes = r.Remaining() ? r.Bool() : false;
         bodyBuilds = r.Remaining() ? r.Bool() : false;
+        content.clear();
+        if (r.Remaining()) {
+            uint8_t files = r.U8();
+            for (uint8_t i = 0; i < files && r.Ok(); ++i) {
+                ContentFile f;
+                f.name = r.Str(64);
+                f.size = r.U32();
+                f.crc = r.U32();
+                content.push_back(f);
+            }
+        }
         return r.Ok();
     }
 };

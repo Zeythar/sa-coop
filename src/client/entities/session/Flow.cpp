@@ -28,6 +28,7 @@
 #include "common/lib/firewall/Firewall.h"
 #include "shared/lib/steam/Steam.h"
 #include "shared/ui/chat/Chat.h"
+#include "features/server-skins/ServerSkins.h"
 
 namespace coop::flow {
 
@@ -321,6 +322,7 @@ bool SameMainScm(const std::vector<uint8_t>& save);  // below
 
 void OnOnline() {
     auto& net = Net();
+    serverskins::Request();  // the host's shared skins first: on the bulk channel before the world asked for below
     if (net.IsHost()) {
         if (g_hostSlot > 0 && !core::IsInGame()) {
             ui::TheChat().AddSystem(Format(TR("Загружаем сохранение из слота %d...", "Loading the save from slot %d..."), g_hostSlot));
@@ -474,6 +476,7 @@ std::string StatusText() {
             return Format(TR("Подключаемся к %s:%u...", "Connecting to %s:%u..."), g_hostAddr.c_str(), g_port);
         }
         case Phase::WaitingWorld: {
+            if (serverskins::Downloading()) return serverskins::StatusText();
             float p = net.WorldProgress();
             if (p >= 0) return Format(TR("Получаем мир хоста: %d%%", "Receiving the host's world: %d%%"), (int)(p * 100));
             return g_prologueWait ? TR("Хост проходит пролог", "The host plays the prologue")
