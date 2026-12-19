@@ -1079,14 +1079,16 @@ int Server::JoinedCount() const {
     return n;
 }
 
-// The host's shared content: coop\server-content\ next to the server, with skins\ (each .dff with its .txd) and scripts\
-// (CLEO scripts, .cs, and the .ini files they read). Read when a player joins, if the folders changed since: a file
+// The host's shared content: coop\server-content\ next to the server, with skins\ (each .dff with its .txd), scripts\
+// (CLEO scripts, .cs, and the .ini files they read) and cars\ (car replacers: each .dff with its .txd, named after the
+// game's car, and a handling.cfg). Read when a player joins, if the folders changed since: a file
 // that is not a pair or not of those kinds, has another name than letters, digits, ' ', '_' and '-', or is too big is
 // left out, said in the log. Every joining player gets the list in its Welcome and asks for what it lacks.
 void Server::LoadContent() {
     CreateDirectoryW(m_cfg.contentDir.c_str(), nullptr);  // there to put files into
     CreateDirectoryW((m_cfg.contentDir + L"skins\\").c_str(), nullptr);
     CreateDirectoryW((m_cfg.contentDir + L"scripts\\").c_str(), nullptr);
+    CreateDirectoryW((m_cfg.contentDir + L"cars\\").c_str(), nullptr);
     struct Found {
         std::wstring file;  // its folder's name and its own: skins\Bigfoot.dff
         std::string name;   // the same in lower case, '/': skins/bigfoot.dff
@@ -1094,7 +1096,7 @@ void Server::LoadContent() {
     };
     std::vector<Found> found;
     std::string stamp;
-    for (const wchar_t* dir : {L"skins", L"scripts"}) {
+    for (const wchar_t* dir : {L"skins", L"scripts", L"cars"}) {
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW((m_cfg.contentDir + dir + L"\\*").c_str(), &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
@@ -1119,7 +1121,7 @@ void Server::LoadContent() {
         return nullptr;
     };
     uint64_t total = 0;
-    size_t skins = 0, scripts = 0;
+    size_t skins = 0, scripts = 0, cars = 0;
     auto take = [&](const Found& f) {
         Shared s{f.name};
         if (!ReadFileBytes(m_cfg.contentDir + f.file, s.data) || s.data.size() != f.size) return false;
@@ -1129,26 +1131,28 @@ void Server::LoadContent() {
         return true;
     };
     for (auto& f : found) {
-        bool skin = f.name.compare(0, 6, "skins/") == 0;
+        bool car = f.name.compare(0, 5, "cars/") == 0;
+        bool skin = f.name.compare(0, 6, "skins/") == 0 || (car && f.name.size() > 4 && f.name.compare(f.name.size() - 4, 4, ".cfg") != 0);
         std::string ext = f.name.substr(f.name.size() >= 4 ? f.name.size() - 4 : 0);
         if (skin && ext == ".txd") continue;  // with its .dff
         const Found* txd = skin ? find(f.name.substr(0, f.name.size() - 4) + ".txd") : nullptr;
         if (!ContentNameOk(f.name) || (skin && (ext != ".dff" || !txd))) {
-            LOGW("server-content: %s пропущен (скины: .dff и .txd одного имени, скрипты: .cs и .ini; имя из латинских букв, цифр, "
-                 "пробела, _ и -)", f.name.c_str());
+            LOGW("server-content: %s пропущен (скины и машины: .dff и .txd одного имени, скрипты: .cs и .ini, машины: и handling.cfg; "
+                 "имя из латинских букв, цифр, пробела, _ и -)", f.name.c_str());
             continue;
         }
         uint64_t size = f.size + (txd ? txd->size : 0);
         if (f.size > kContentMaxFile || (txd && txd->size > kContentMaxFile) || total + size > kContentMaxTotal ||
             m_content.size() + (txd ? 2 : 1) > kContentMaxFiles) {
-            LOGW("server-content: %s пропущен (больше 10 МБ на файл, 100 МБ или 64 файлов на всё)", f.name.c_str());
+            LOGW("server-content: %s пропущен (больше 32 МБ на файл, 400 МБ или 200 файлов на всё)", f.name.c_str());
             continue;
         }
         if (!take(f) || (txd && !take(*txd))) continue;
-        ++(skin ? skins : scripts);
+        ++(car ? cars : skin ? skins : scripts);
     }
     if (!m_content.empty())
-        LOGI("server-content: раздаём %zu скинов и %zu файлов скриптов (%llu КБ)", skins, scripts, (unsigned long long)(total / 1024));
+        LOGI("server-content: раздаём %zu скинов, %zu файлов скриптов и %zu файлов машин (%llu КБ)", skins, scripts, cars,
+             (unsigned long long)(total / 1024));
 }
 
 // a joining player asks for the shared files it has not got (by their places in its Welcome's list): sent on the bulk

@@ -1,8 +1,9 @@
 // The host's shared content (ServerContent.h), a players' wish (19.12): what one player has, every player gets on
 // joining, as Source games send a server's custom content.
 //  * The server reads coop\server-content\ (skins\: a .dff with a .txd of one name; scripts\: CLEO scripts and the .ini
-//    files they read) and lists the files in each Welcome, with their sizes and checksums. This game keeps them in the
-//    mod's own folders: skins in coop\skinpacks\server-skins\, scripts in coop\server-scripts\. What is there and not
+//    files they read; cars\: car replacers, Cars.cpp) and lists the files in each Welcome, with their sizes and
+//    checksums. This game keeps them in the mod's own folders: skins in coop\skinpacks\server-skins\, scripts in
+//    coop\server-scripts\, cars in coop\server-cars\. What is there and not
 //    on the list is another server's and goes, what is there with the same size and checksum stays, the rest is asked
 //    for (C_CONTENT_WANT). The host's own game takes them the same way from its own server.
 //  * Only a file of those kinds with a plain name and a bounded size is asked for or written (proto::ContentNameOk); a
@@ -29,6 +30,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/skin/OwnSkins.h"
+#include "features/server-content/Cars.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/lib/core/Core.h"
@@ -49,10 +51,13 @@ std::wstring GameDir() {
 std::wstring SkinsFolder() { return Cfg().coopDir + L"skinpacks\\server-skins\\"; }
 std::wstring ScriptsFolder() { return Cfg().coopDir + L"server-scripts\\"; }
 std::wstring CleoFolder() { return GameDir() + L"cleo\\"; }
+std::wstring CarsFolder() { return Cfg().coopDir + L"server-cars\\"; }
 
 bool IsSkin(const std::string& name) { return name.compare(0, 6, "skins/") == 0; }
+bool IsCar(const std::string& name) { return name.compare(0, 5, "cars/") == 0; }
 std::string FileOf(const std::string& name) { return name.substr(name.find('/') + 1); }
-std::wstring PathOf(const std::string& name) { return (IsSkin(name) ? SkinsFolder() : ScriptsFolder()) + Utf8ToWide(FileOf(name)); }
+std::wstring FolderOf(const std::string& name) { return IsSkin(name) ? SkinsFolder() : IsCar(name) ? CarsFolder() : ScriptsFolder(); }
+std::wstring PathOf(const std::string& name) { return FolderOf(name) + Utf8ToWide(FileOf(name)); }
 bool EndsWith(const std::string& s, const char* tail) {
     size_t n = strlen(tail);
     return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
@@ -141,7 +146,7 @@ void SetUpScripts() {
     g_scripts.clear();
     if (!Cfg().downloadSkins) return;
     for (auto& f : Net().Content()) {
-        if (IsSkin(f.name)) continue;
+        if (IsSkin(f.name) || IsCar(f.name)) continue;
         if (EndsWith(f.name, ".ini")) PlaceIni(f.name);
         else if (EndsWith(f.name, ".cs")) g_scripts.push_back(Script{f.name});
     }
@@ -149,8 +154,8 @@ void SetUpScripts() {
 
 // what the folders have that the list does not: another server's, or an older version of one
 void DropOthers(const std::vector<Welcome::ContentFile>& list) {
-    for (const char* dir : {"skins/", "scripts/"}) {
-        std::wstring folder = IsSkin(dir) ? SkinsFolder() : ScriptsFolder();
+    for (const char* dir : {"skins/", "scripts/", "cars/"}) {
+        std::wstring folder = FolderOf(dir);
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW((folder + L"*").c_str(), &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
@@ -172,6 +177,11 @@ bool Have(const Welcome::ContentFile& f) {
 void Finished() {
     skin::OwnNames(true);  // the pack's skins anew: the F4 window and the other players' looks find them
     SetUpScripts();
+    std::vector<std::string> cars;
+    if (Cfg().downloadSkins)
+        for (auto& f : Net().Content())
+            if (IsCar(f.name)) cars.push_back(f.name);
+    cars::Use(cars);
     if (g_files)
         ui::TheChat().AddSystem(Format(TR("Файлы сервера загружены: %zu (%llu КБ).", "The server's files are downloaded: %zu (%llu KB)."),
                                        g_files, (unsigned long long)(g_total / 1024)));
@@ -194,6 +204,7 @@ public:
         StopScripts();
         g_scripts.clear();
         g_wanted.clear();
+        cars::Use({});  // the game's own cars again, each once none of it is in use
     }
     // the scripts run while the game does: started once it is up, again after a load ended them
     void OnPostProcess() override {
@@ -242,6 +253,7 @@ void Request() {
     CreateDirectoryW((Cfg().coopDir + L"skinpacks\\").c_str(), nullptr);
     CreateDirectoryW(SkinsFolder().c_str(), nullptr);
     CreateDirectoryW(ScriptsFolder().c_str(), nullptr);
+    CreateDirectoryW(CarsFolder().c_str(), nullptr);
     DropOthers(list);
     if (!list.empty() && !Cfg().downloadSkins) {
         ui::TheChat().AddSystem(TR("У сервера есть свои файлы, но их загрузка выключена (download_skins в coop.ini).",
