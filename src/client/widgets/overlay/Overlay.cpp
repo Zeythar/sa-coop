@@ -10,6 +10,7 @@
 #include "features/story/contest/Contest.h"
 #include "features/story/missions/Missions.h"
 #include "features/lobby/Lobby.h"
+#include "features/server-content/ServerContent.h"
 #include "features/teleport/Teleport.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
@@ -105,7 +106,7 @@ void RenderOverlay() {
         st = flow::StatusText();
     else if (!frontend && (st = CutsceneSkipText(hint)).empty() && (st = contest::Text(hint)).empty() &&
              (st = teleport::Text(hint)).empty() && (st = anims::Text(hint)).empty() && (st = SideCallText(hint)).empty() &&
-             (st = MissionWaitText(hint)).empty())
+             (st = MissionWaitText(hint)).empty() && (st = servercontent::Text(hint)).empty())
         request = !(st = lobbyhost::Text(hint)).empty();
     if (!core::ConnectMenuVisible() && !st.empty()) {
         if (request) lobbyhost::Shown();

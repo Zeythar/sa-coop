@@ -2,11 +2,40 @@
 # It installs the latest release of github.com/Zeythar/sa-coop: downloads its SA-COOP-update.zip, checks the
 # SHA-256 that GitHub publishes for it (or its .sha256 file), keeps the files it replaces in coop-update-backup\,
 # and notes the version in coop\version.txt. Your settings (coop.ini) and the server's data are never touched.
+# It also installs CLEO 5 (github.com/cleolibrary/CLEO5, MIT licence) from CLEO's own release when the game has no
+# CLEO yet: a host's server can share CLEO scripts (a drift mod), which need it. A CLEO you have is left alone.
 $ErrorActionPreference = 'Stop'
 $Repo = 'Zeythar/sa-coop'
 $Asset = 'SA-COOP-update.zip'
 $Agent = @{ 'User-Agent' = 'sa-coop-updater' }
 $KeepBackups = 5
+# CLEO: one release, pinned with the SHA-256 its release page publishes. Its .asi loads only at the game's start.
+$CleoRepo = 'cleolibrary/CLEO5'
+$CleoTag = 'v5.5.1'
+$CleoAsset = 'SA.CLEO-v5.5.1.zip'
+$CleoSha256 = '3CCF9EBA2D5AF5C70FE79B4F338988E394FBD370630BA16B6402B33716C150F4'
+
+function Install-Cleo([string]$game, [string]$tmp) {
+    if (Test-Path (Join-Path $game 'cleo.asi')) { return }  # any CLEO the player has (CLEO.asi too: Windows ignores case)
+    Write-Host "Installing CLEO $CleoTag (for the CLEO scripts a server can share)..."
+    $dir = Join-Path $tmp 'cleo'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $zip = Join-Path $dir $CleoAsset
+    Invoke-WebRequest -Uri "https://github.com/$CleoRepo/releases/download/$CleoTag/$CleoAsset" -OutFile $zip -UseBasicParsing -Headers $Agent
+    if ((Get-FileHash -Path $zip -Algorithm SHA256).Hash -ne $CleoSha256) { throw 'The CLEO download is damaged (checksum mismatch). Run the update again.' }
+    $unpacked = Join-Path $dir 'files'
+    Expand-Archive -Path $zip -DestinationPath $unpacked -Force
+    foreach ($f in Get-ChildItem -Path $unpacked -Recurse -File) {
+        $relPath = $f.FullName.Substring($unpacked.Length + 1)
+        if ($relPath -like 'cleo_readme\*') { continue }
+        $dst = Join-Path $game $relPath
+        if (Test-Path $dst) { continue }  # nothing of the player's is replaced
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+        Copy-Item -Path $f.FullName -Destination $dst
+    }
+    foreach ($d in 'cleo\cleo_modules', 'cleo\cleo_saves', 'cleo\cleo_text') { New-Item -ItemType Directory -Force -Path (Join-Path $game $d) | Out-Null }
+    Write-Host "CLEO $CleoTag is installed." -ForegroundColor Green
+}
 
 $game = Split-Path -Parent $PSScriptRoot  # this file lives in coop\
 $tmp = Join-Path $env:TEMP ("sa-coop-update-" + $PID)
@@ -26,6 +55,7 @@ try {
     $verFile = Join-Path $game 'coop\version.txt'
     $have = if (Test-Path $verFile) { (Get-Content $verFile -Raw).Trim() } else { '' }
     if ($have -eq $tag) {
+        Install-Cleo $game $tmp
         Write-Host "You already have the latest version ($tag)." -ForegroundColor Green
         exit 0
     }
@@ -72,6 +102,7 @@ try {
         $count++
     }
     Set-Content -Path $verFile -Value $tag -Encoding ASCII
+    Install-Cleo $game $tmp
     $backups = Join-Path $game 'coop-update-backup'
     if (Test-Path $backups) {
         Get-ChildItem -Path $backups -Directory | Sort-Object Name -Descending | Select-Object -Skip $KeepBackups |

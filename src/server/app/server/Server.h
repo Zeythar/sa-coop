@@ -42,7 +42,7 @@ struct Config {
     uint16_t port = 7788;
     int maxPlayers = 2;
     std::wstring dataDir;    // profiles/, world/
-    std::wstring contentDir; // the host's shared skins (coop\server-skins\), sent to each joining player
+    std::wstring contentDir; // the host's shared content (coop\server-content\: skins\, scripts\), sent to each joining player
     std::wstring worldFile;  // optional initial world save (passed by the launcher)
     bool newGame = false;    // the host starts a new game: the stored world belongs to an older one
     std::string hostName;    // nickname that gets the host role (empty = first player)
@@ -145,9 +145,9 @@ private:
 
     void SendInvite(Player* to);  // to == nullptr: everyone
 
-    // The host's shared skins (features/server-skins on the client): read from contentDir again when its files changed
+    // The host's shared content (features/server-content on the client): read from contentDir again when its files changed
     struct Shared {
-        std::string name;  // lower case, proto::ContentNameOk
+        std::string name;  // "skins/x.dff", "scripts/x.cs": proto::ContentNameOk
         std::vector<uint8_t> data;
         uint32_t crc = 0;
     };

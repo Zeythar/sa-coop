@@ -6,6 +6,7 @@
 //  * ids >= 64 — game messages: the client sends [id][payload], the server relays them to the other
 //    players as [id][u8 senderId][payload]. The server never parses game payloads.
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -17,19 +18,30 @@ constexpr int kMaxPlayers = 4;  // the host chooses 2 to 4 creating the game (th
 constexpr uint8_t kServerId = 255;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
-// The host's shared skins (coop\server-skins, sent to each joining player: features/server-skins): a .dff and a .txd of
-// one name each, the name of letters, digits, '_' and '-'; files and totals bounded on both ends.
+// The host's shared content (coop\server-content, sent to each joining player: features/server-content). A file's name
+// is its folder and its own name: "skins/bigfoot.dff" (a .dff with a .txd of one name), "scripts/fabx drift.cs" (a CLEO
+// script, or the .ini it reads). The name in lower case: letters, digits, ' ', '_', '-'. Files and totals are bounded
+// on both ends.
 constexpr uint32_t kContentMaxFile = 10u << 20, kContentMaxTotal = 100u << 20;
 constexpr size_t kContentMaxFiles = 64, kContentMaxName = 48;
 inline bool ContentNameOk(const std::string& n) {
-    size_t dot = n.size() >= 5 ? n.size() - 4 : std::string::npos;
-    if (dot == std::string::npos || dot > kContentMaxName || (n.compare(dot, 4, ".dff") != 0 && n.compare(dot, 4, ".txd") != 0))
-        return false;
-    for (size_t i = 0; i < dot; ++i) {
-        char c = n[i];
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+    const char* exts[2][2] = {{".dff", ".txd"}, {".cs", ".ini"}};
+    const char* dirs[2] = {"skins/", "scripts/"};
+    for (int k = 0; k < 2; ++k) {
+        size_t d = strlen(dirs[k]);
+        if (n.compare(0, d, dirs[k]) != 0) continue;
+        std::string file = n.substr(d);
+        size_t dot = file.rfind('.');
+        if (dot == std::string::npos || dot == 0 || dot > kContentMaxName) return false;
+        std::string ext = file.substr(dot);
+        if (ext != exts[k][0] && ext != exts[k][1]) return false;
+        for (size_t i = 0; i < dot; ++i) {
+            char c = file[i];
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ' ')) return false;
+        }
+        return file[0] != ' ' && file[dot - 1] != ' ';
     }
-    return true;
+    return false;
 }
 // ENet's disconnect data: 1 from a client that leaves (not a timeout), 2 from a server that stops (since 0.3.6: its
 // partners do not try to come back). Older ends send 0 and 1 and read nothing more into it.
@@ -417,10 +429,10 @@ struct Welcome {
     bool classes = false;  // the players pick classes (features/classes)
     bool bodyBuilds = false;  // fat, muscle, stamina and a skin but CJ's bring buffs (features/body)
     struct ContentFile {
-        std::string name;  // lower case, ContentNameOk
+        std::string name;  // its folder and name, lower case: ContentNameOk
         uint32_t size = 0, crc = 0;
     };
-    std::vector<ContentFile> content;  // the host's shared skins (coop\server-skins): C_CONTENT_WANT asks for them
+    std::vector<ContentFile> content;  // the host's shared content (coop\server-content): C_CONTENT_WANT asks for it
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {

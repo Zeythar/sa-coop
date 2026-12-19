@@ -1079,65 +1079,76 @@ int Server::JoinedCount() const {
     return n;
 }
 
-// The host's shared skins: coop\server-skins\ next to the server, each .dff with its .txd. Read when a player joins, if
-// the folder changed since: what is not a pair, has another name than letters, digits, '_' and '-', or is too big is
-// left out, said once in the log. Every joining player gets the list in its Welcome and asks for what it lacks.
+// The host's shared content: coop\server-content\ next to the server, with skins\ (each .dff with its .txd) and scripts\
+// (CLEO scripts, .cs, and the .ini files they read). Read when a player joins, if the folders changed since: a file
+// that is not a pair or not of those kinds, has another name than letters, digits, ' ', '_' and '-', or is too big is
+// left out, said in the log. Every joining player gets the list in its Welcome and asks for what it lacks.
 void Server::LoadContent() {
-    CreateDirectoryW(m_cfg.contentDir.c_str(), nullptr);  // there to put skins into
-    std::vector<std::pair<std::wstring, uint64_t>> found;  // file, size
+    CreateDirectoryW(m_cfg.contentDir.c_str(), nullptr);  // there to put files into
+    CreateDirectoryW((m_cfg.contentDir + L"skins\\").c_str(), nullptr);
+    CreateDirectoryW((m_cfg.contentDir + L"scripts\\").c_str(), nullptr);
+    struct Found {
+        std::wstring file;  // its folder's name and its own: skins\Bigfoot.dff
+        std::string name;   // the same in lower case, '/': skins/bigfoot.dff
+        uint64_t size;
+    };
+    std::vector<Found> found;
     std::string stamp;
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((m_cfg.contentDir + L"*").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
+    for (const wchar_t* dir : {L"skins", L"scripts"}) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((m_cfg.contentDir + dir + L"\\*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
         do {
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
             uint64_t size = ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
-            found.push_back({fd.cFileName, size});
-            stamp += WideToUtf8(fd.cFileName) + Format("|%llu|%lu%lu;", (unsigned long long)size, fd.ftLastWriteTime.dwHighDateTime,
-                                                        fd.ftLastWriteTime.dwLowDateTime);
+            std::wstring lower = fd.cFileName;
+            for (auto& c : lower) c = (wchar_t)towlower(c);
+            found.push_back({std::wstring(dir) + L"\\" + fd.cFileName, WideToUtf8(std::wstring(dir) + L"/" + lower), size});
+            stamp += found.back().name + Format("|%llu|%lu%lu;", (unsigned long long)size, fd.ftLastWriteTime.dwHighDateTime,
+                                                fd.ftLastWriteTime.dwLowDateTime);
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
     if (stamp == m_contentStamp) return;
     m_contentStamp = stamp;
     m_content.clear();
-    std::sort(found.begin(), found.end());
-    auto lower = [](std::wstring w) {
-        for (auto& c : w) c = (wchar_t)towlower(c);
-        return WideToUtf8(w);
+    std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.name < b.name; });
+    auto find = [&](const std::string& name) -> const Found* {
+        for (auto& f : found)
+            if (f.name == name) return &f;
+        return nullptr;
     };
-    std::map<std::string, uint64_t> byName;
-    for (auto& [file, size] : found) byName[lower(file)] = size;
     uint64_t total = 0;
-    for (auto& [file, size] : found) {
-        std::string name = lower(file);
-        if (name.size() < 5 || name.compare(name.size() - 4, 4, ".dff") != 0) continue;
-        std::string base = name.substr(0, name.size() - 4), txd = base + ".txd";
-        if (!ContentNameOk(name) || !byName.count(txd)) {
-            LOGW("server-skins: %s пропущен (нужны .dff и .txd одного имени из латинских букв, цифр, _ и -)", WideToUtf8(file).c_str());
+    size_t skins = 0, scripts = 0;
+    auto take = [&](const Found& f) {
+        Shared s{f.name};
+        if (!ReadFileBytes(m_cfg.contentDir + f.file, s.data) || s.data.size() != f.size) return false;
+        s.crc = Crc32(s.data.data(), s.data.size());
+        total += s.data.size();
+        m_content.push_back(std::move(s));
+        return true;
+    };
+    for (auto& f : found) {
+        bool skin = f.name.compare(0, 6, "skins/") == 0;
+        std::string ext = f.name.substr(f.name.size() >= 4 ? f.name.size() - 4 : 0);
+        if (skin && ext == ".txd") continue;  // with its .dff
+        const Found* txd = skin ? find(f.name.substr(0, f.name.size() - 4) + ".txd") : nullptr;
+        if (!ContentNameOk(f.name) || (skin && (ext != ".dff" || !txd))) {
+            LOGW("server-content: %s пропущен (скины: .dff и .txd одного имени, скрипты: .cs и .ini; имя из латинских букв, цифр, "
+                 "пробела, _ и -)", f.name.c_str());
             continue;
         }
-        if (size > kContentMaxFile || byName[txd] > kContentMaxFile || total + size + byName[txd] > kContentMaxTotal ||
-            m_content.size() + 2 > kContentMaxFiles) {
-            LOGW("server-skins: %s пропущен (больше 10 МБ на файл, 100 МБ или 32 скинов на всё)", WideToUtf8(file).c_str());
+        uint64_t size = f.size + (txd ? txd->size : 0);
+        if (f.size > kContentMaxFile || (txd && txd->size > kContentMaxFile) || total + size > kContentMaxTotal ||
+            m_content.size() + (txd ? 2 : 1) > kContentMaxFiles) {
+            LOGW("server-content: %s пропущен (больше 10 МБ на файл, 100 МБ или 64 файлов на всё)", f.name.c_str());
             continue;
         }
-        Shared d{name}, t{txd};
-        // the .txd by its own name in the folder (its case may differ from the .dff's)
-        std::wstring txdFile;
-        for (auto& [f2, s2] : found)
-            if (lower(f2) == txd) txdFile = f2;
-        if (!ReadFileBytes(m_cfg.contentDir + file, d.data) || !ReadFileBytes(m_cfg.contentDir + txdFile, t.data) ||
-            d.data.size() != size || t.data.size() != byName[txd])
-            continue;
-        d.crc = Crc32(d.data.data(), d.data.size());
-        t.crc = Crc32(t.data.data(), t.data.size());
-        total += d.data.size() + t.data.size();
-        m_content.push_back(std::move(d));
-        m_content.push_back(std::move(t));
+        if (!take(f) || (txd && !take(*txd))) continue;
+        ++(skin ? skins : scripts);
     }
     if (!m_content.empty())
-        LOGI("server-skins: раздаём %zu скинов (%llu КБ)", m_content.size() / 2, (unsigned long long)(total / 1024));
+        LOGI("server-content: раздаём %zu скинов и %zu файлов скриптов (%llu КБ)", skins, scripts, (unsigned long long)(total / 1024));
 }
 
 // a joining player asks for the shared files it has not got (by their places in its Welcome's list): sent on the bulk
@@ -1162,7 +1173,7 @@ void Server::HandleContentWant(Player& p, Reader& r) {
         }
         Send(p, CH_BULK, Writer(S_CONTENT_END));
         p.sentBytes += f.data.size();
-        LOGI("server-skins: %s -> %s (%zu байт)", f.name.c_str(), p.name.c_str(), f.data.size());
+        LOGI("server-content: %s -> %s (%zu байт)", f.name.c_str(), p.name.c_str(), f.data.size());
     }
 }
 

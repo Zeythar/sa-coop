@@ -204,7 +204,7 @@ int wmain(int argc, wchar_t** argv) {
     if (cfg.turn.empty()) cfg.turn = server::kBuiltInTurn;  // the build's own relay, when it has one
     else if (cfg.turn == "off") cfg.turn.clear();
     cfg.dataDir = dataDir;
-    cfg.contentDir = dir + L"server-skins\\";
+    cfg.contentDir = dir + L"server-content\\";
 
     for (int i = 1; i < argc; ++i) {
         std::wstring a = argv[i];
