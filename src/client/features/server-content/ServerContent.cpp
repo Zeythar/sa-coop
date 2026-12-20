@@ -185,9 +185,10 @@ void Finished() {
     SetUpScripts();
     std::vector<std::string> cars, sounds;
     if (Cfg().downloadSkins)
-        for (auto& f : Net().Content())
+        for (auto& f : Net().Content()) {
             if (IsCar(f.name)) cars.push_back(f.name);
             else if (IsSound(f.name)) sounds.push_back(f.name);
+        }
     cars::Use(cars);
     sounds::Use(sounds);
     if (g_files)
