@@ -180,9 +180,11 @@ bool Have(const Welcome::ContentFile& f) {
     return ReadFileBytes(PathOf(f.name), bytes) && bytes.size() == f.size && Crc32(bytes.data(), bytes.size()) == f.crc;
 }
 
-void Finished() {
-    skin::OwnNames(true);  // the pack's skins anew: the F4 window and the other players' looks find them
-    SetUpScripts();
+// the cars and sounds find theirs by the game's names, which it has only once it has loaded (not yet in the menu,
+// where a host's game takes files it already has): handed over then, from OnPostProcess
+bool g_mediaPending = false;
+void UseMedia() {
+    g_mediaPending = false;
     std::vector<std::string> cars, sounds;
     if (Cfg().downloadSkins)
         for (auto& f : Net().Content()) {
@@ -191,6 +193,12 @@ void Finished() {
         }
     cars::Use(cars);
     sounds::Use(sounds);
+}
+
+void Finished() {
+    skin::OwnNames(true);  // the pack's skins anew: the F4 window and the other players' looks find them
+    SetUpScripts();
+    g_mediaPending = true;
     if (g_files)
         ui::TheChat().AddSystem(Format(TR("Файлы сервера загружены: %zu (%llu КБ).", "The server's files are downloaded: %zu (%llu KB)."),
                                        g_files, (unsigned long long)(g_total / 1024)));
@@ -213,12 +221,15 @@ public:
         StopScripts();
         g_scripts.clear();
         g_wanted.clear();
+        g_mediaPending = false;
         cars::Use({});  // the game's own cars again, each once none of it is in use
         sounds::Use({});
     }
     // the scripts run while the game does: started once it is up, again after a load ended them
     void OnPostProcess() override {
-        if (!Net().Online() || g_scripts.empty() || !core::IsPlayerReady() || core::IsRestarting()) return;
+        if (!Net().Online() || !core::IsPlayerReady() || core::IsRestarting()) return;
+        if (g_mediaPending) UseMedia();
+        if (g_scripts.empty()) return;
         uint64_t now = NowMs();
         if (now - g_lastCheckMs < 1000) return;
         g_lastCheckMs = now;
