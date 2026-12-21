@@ -356,4 +356,30 @@ std::string Check(const std::vector<uint8_t>& save, const Room& room, std::vecto
     return Walk(save, room, blocks).Run();
 }
 
+int Tidy(std::vector<uint8_t>& save, const Room& room) {
+    std::vector<size_t> blocks;
+    Check(save, room, &blocks);  // where the blocks start, as the game reads them
+    if (blocks.size() <= 6 || save.size() < 4) return 0;
+    size_t end = save.size() - 4;  // the checksum: the sum of every byte before it (CGenericGameStorage)
+    uint32_t sum = 0, stored;
+    for (size_t i = 0; i < end; ++i) sum += save[i];
+    memcpy(&stored, &save[end], 4);
+    bool valid = stored == sum;  // a wrong checksum is left wrong: this only keeps a right one right
+    int cleared = 0;
+    for (int i = 0; i < kPickups; ++i) {
+        size_t p = blocks[6] + (size_t)i * 0x20;
+        if (p + 0x20 > end) break;
+        if (save[p + 0x1C] != 0) continue;  // in use: the game makes its object anew on loading
+        bool had = false;
+        for (int k = 4; k < 8; ++k) {
+            had |= save[p + k] != 0;
+            sum -= save[p + k];
+            save[p + k] = 0;
+        }
+        cleared += had;
+    }
+    if (cleared && valid) memcpy(&save[end], &sum, 4);
+    return cleared;
+}
+
 }  // namespace coop::save

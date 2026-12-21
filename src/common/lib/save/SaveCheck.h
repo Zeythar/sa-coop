@@ -42,4 +42,9 @@ struct Room {
 // blocks, when given, gets where each block's data starts (for the tests).
 std::string Check(const std::vector<uint8_t>& save, const Room& room, std::vector<size_t>* blocks = nullptr);
 
+// Clears what the game itself leaves in a save and Check refuses, before the check: the object field of an unused pickup
+// (a removed one keeps its "had an object" mark, 1; 21.12: a host's safehouse save disk, and a friend could not join).
+// The save's checksum is kept right. Returns how many it cleared.
+int Tidy(std::vector<uint8_t>& save, const Room& room);
+
 }  // namespace coop::save

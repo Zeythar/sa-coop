@@ -1014,8 +1014,11 @@ bool WorldFits(const std::vector<uint8_t>& data) {
 // the game has its own world data: models, pools and tags come with CGame::Initialise, after the main menu's first game
 bool GameHasWorld() { return game::PedPool() && game::ModelInfoOf(0); }
 
-void LoadHostWorld(const std::vector<uint8_t>& data) {
+void LoadHostWorld(const std::vector<uint8_t>& received) {
+    std::vector<uint8_t> data = received;
     bool checked = GameHasWorld();
+    if (int n = checked ? save::Tidy(data, game::SaveRoom()) : 0)
+        LOGI("The host's world: %d removed pickups' leftover object marks cleared", n);
     if (checked && !WorldFits(data)) return Fail(WorldUnfit());
     if (!SameMainScm(data)) {
         Fail(TR("Мир хоста не загрузится, потому что ваш файл data\\script\\main.scm не такой, как у хоста. Нужны "
@@ -1067,7 +1070,13 @@ bool LoadMayStart() {
     std::wstring path = std::move(g_uncheckedWorld);
     g_uncheckedWorld.clear();
     std::vector<uint8_t> data;
-    if (ReadFileBytes(path, data) && WorldFits(data)) return true;
+    if (!ReadFileBytes(path, data)) data.clear();
+    // tidied here too: written in the menu, the world could not be walked whole yet (the game knew no main.scm)
+    if (int n = save::Tidy(data, game::SaveRoom())) {
+        LOGI("The host's world: %d removed pickups' leftover object marks cleared", n);
+        if (!WriteFileBytes(path, data.data(), data.size())) data.clear();  // the game would read the file as it was
+    }
+    if (!data.empty() && WorldFits(data)) return true;
     g_failAfterLoad = WorldUnfit();  // the game says the load failed and starts over; the session ends next frame
     return false;
 }
